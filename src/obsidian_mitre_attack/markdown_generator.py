@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
+
+from .user_data import add_user_fields
 
 # Pre-compiled regex patterns for performance
 CITATION_PATTERN = re.compile(r"\(Citation: ([^)]+?)\)")
@@ -69,6 +71,7 @@ class MarkdownGenerator:
         stix_data,
         arguments,
         config: dict | None = None,
+        user_data: dict[str, dict[str, Any]] | None = None,
     ) -> None:
         """Initialize the class."""
         if output_dir:
@@ -86,6 +89,12 @@ class MarkdownGenerator:
         self.analytics = stix_data.analytics
         self.tags_prefix = arguments.tags
         self.config = config or {}
+        self.user_data = user_data or {}
+
+    def _write_note(self, fd: TextIO, content: str, attack_id: str) -> None:
+        fd.write(add_user_fields(content, self.user_data.get(attack_id, {})))
+        if not content.endswith("\n"):
+            fd.write("\n")
 
     def create_tactic_notes(self, domain: str) -> None:
         """Function to create markdown notes for tactics."""
@@ -159,9 +168,7 @@ class MarkdownGenerator:
                     content = "\n".join(lines)
                     content = convert_to_local_links(text=content)
                     content = content.replace("MITRE_URL", tactic.url)
-                    fd.write(content)
-                    if not content.endswith("\n"):
-                        fd.write("\n")
+                    self._write_note(fd, content, tactic.id)
 
     def create_technique_notes_header(self, technique) -> str:
         """Function to create markdown headers for techniques."""
@@ -496,9 +503,7 @@ class MarkdownGenerator:
 
                 # Create markdown file for current technique
                 with open(file=technique_file, mode="w", encoding="utf-8") as fd:
-                    fd.write(content)
-                    if not content.endswith("\n"):
-                        fd.write("\n")
+                    self._write_note(fd, content, technique.id)
 
     def create_mitigation_notes(self, domain: str) -> None:
         """Function to create markdown notes for mitigations."""
@@ -602,9 +607,7 @@ class MarkdownGenerator:
 
                     content = content + "\n".join(ref_lines)
                     content = content.replace("MITRE_URL", mitigation.url)
-                    fd.write(content)
-                    if not content.endswith("\n"):
-                        fd.write("\n")
+                    self._write_note(fd, content, mitigation.id)
 
     def create_group_notes(self) -> None:  # noqa: PLR0912, PLR0915
         """Function to create markdown notes for groups in CTI folder."""
@@ -614,7 +617,7 @@ class MarkdownGenerator:
         for group in self.groups:
             group_file = Path(groups_dir, f"{group.name}.md")
 
-            lines = ["---\naliases:"]
+            lines = [f"---\naliases:\n  - {group.id}"]
             for alias in group.aliases:
                 lines.append(f"  - {alias}")
             lines.extend(
@@ -758,9 +761,7 @@ class MarkdownGenerator:
 
             # Create markdown file for current group
             with open(file=group_file, mode="w", encoding="utf-8") as fd:
-                fd.write(content)
-                if not content.endswith("\n"):
-                    fd.write("\n")
+                self._write_note(fd, content, group.id)
 
     def create_software_notes_header(self, software) -> str:
         """Function to create markdown headers for software."""
@@ -923,9 +924,7 @@ class MarkdownGenerator:
             content = content.replace("MITRE_URL", software.url)
 
             with open(file=software_file, mode="w", encoding="utf-8") as fd:
-                fd.write(content)
-                if not content.endswith("\n"):
-                    fd.write("\n")
+                self._write_note(fd, content, software.id)
 
     def create_campaign_notes_header(self, campaign) -> str:
         """Function to create markdown headers for campaigns."""
@@ -964,7 +963,7 @@ class MarkdownGenerator:
 
         return "\n".join(lines)
 
-    def create_campaign_notes(self) -> None:  # noqa: PLR0912
+    def create_campaign_notes(self) -> None:
         """Function to create markdown notes for campaigns in CTI folder."""
         campaigns_dir = Path(self.output_dir, "CTI", "Campaigns")
         campaigns_dir.mkdir(parents=True, exist_ok=True)
@@ -1082,9 +1081,7 @@ class MarkdownGenerator:
 
                 content = content + "\n".join(ref_lines)
                 content = content.replace("MITRE_URL", campaign.url)
-                fd.write(content)
-                if not content.endswith("\n"):
-                    fd.write("\n")
+                self._write_note(fd, content, campaign.id)
 
     def create_tool_notes_header(self, asset) -> str:
         """Function to create markdown headers for tools."""
@@ -1232,9 +1229,7 @@ class MarkdownGenerator:
 
                 content = content.replace("MITRE_URL", asset.url)
 
-                fd.write(content)
-                if not content.endswith("\n"):
-                    fd.write("\n")
+                self._write_note(fd, content, asset.id)
 
     def _append_reference_footnotes(
         self, content: str, external_references: list[dict[str, str]]
@@ -1376,9 +1371,7 @@ class MarkdownGenerator:
                 )
                 content = content.replace("MITRE_URL", data_source.url)
 
-                fd.write(content)
-                if not content.endswith("\n"):
-                    fd.write("\n")
+                self._write_note(fd, content, data_source.id)
 
     def create_data_component_notes(self) -> None:
         """Function to create markdown notes for data components in Defense folder."""
@@ -1501,9 +1494,7 @@ class MarkdownGenerator:
                 )
                 content = content.replace("MITRE_URL", data_component.url)
 
-                fd.write(content)
-                if not content.endswith("\n"):
-                    fd.write("\n")
+                self._write_note(fd, content, data_component.id)
 
     def _generate_analytic_content(self, analytic) -> str:
         """Generate the content for an analytic (for embedding in detection strategies).
@@ -1743,9 +1734,7 @@ class MarkdownGenerator:
                 content = convert_to_local_links(text=content)
                 content = content.replace("MITRE_URL", detection_strategy.url)
 
-                fd.write(content)
-                if not content.endswith("\n"):
-                    fd.write("\n")
+                self._write_note(fd, content, detection_strategy.id)
 
     def create_analytic_notes(self) -> None:
         """Function to create markdown notes for analytics in Defense folder."""
@@ -1950,6 +1939,4 @@ class MarkdownGenerator:
                 content = convert_to_local_links(text=content)
                 content = content.replace("MITRE_URL", analytic.url)
 
-                fd.write(content)
-                if not content.endswith("\n"):
-                    fd.write("\n")
+                self._write_note(fd, content, analytic.id)

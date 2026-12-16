@@ -15,3 +15,6 @@ atlas_repository_url = "https://raw.githubusercontent.com/mitre-atlas/atlas-data
 # Pinned to a specific release string (e.g. "2026.09") for reproducible output.
 # "latest" resolves to the newest monthly release via dist/manifest.yaml instead.
 atlas_version = "2026.11"
+
+# Backup location for --update, relative to the parent of output_dir.
+user_data_dir = ".mitre-userdata"
