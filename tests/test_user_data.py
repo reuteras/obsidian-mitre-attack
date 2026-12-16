@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import date
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Never
 
 import pytest
 import yaml
@@ -41,17 +41,17 @@ def test_collect_legacy_notes(tmp_path: Path) -> None:
 
 class _Parser:
     def __init__(self, *, repo_url: str, version: str, verbose: bool) -> None:
-        self.techniques = []
-        self.tactics = []
-        self.mitigations = []
-        self.groups = []
-        self.software = []
-        self.campaigns = []
-        self.assets = []
-        self.data_sources = []
-        self.data_components = []
-        self.detection_strategies = []
-        self.analytics = []
+        self.techniques: list[MITRETechnique] = []
+        self.tactics: list[Never] = []
+        self.mitigations: list[Never] = []
+        self.groups: list[Never] = []
+        self.software: list[Never] = []
+        self.campaigns: list[Never] = []
+        self.assets: list[Never] = []
+        self.data_sources: list[Never] = []
+        self.data_components: list[Never] = []
+        self.detection_strategies: list[Never] = []
+        self.analytics: list[Never] = []
         releases = {
             "16.1": [("T1234", "Old Name"), ("T1235", "Removed")],
             "17.0": [("T1234", "Renamed"), ("T1236", "Added")],
