@@ -54,6 +54,28 @@ cp default-config.toml config.toml
 uv run obsidian-mitre-attack --output $(pwd)/output --tags 'mitre/'
 ```
 
+### Update an Existing Collection
+
+Set `version` in `config.toml` to the target ATT&CK release and point the
+command at your existing generated folder:
+
+```bash
+uv run obsidian-mitre-attack --update --output /path/to/vault/mitre --tags 'mitre/'
+```
+
+You can edit `coverage`, `priority`, `owner`, `reviewed`, and `notes` on
+ATT&CK entity notes directly in Obsidian or through a Base. New notes start
+with `coverage: none` and empty values for the other four fields. Updates
+restore these fields by ATT&CK ID, including across renames. The update
+replaces the generated folder, including its note bodies, other properties,
+and any ATLAS notes.
+
+The command reports new techniques, removed IDs, and how many IDs had
+properties restored. It saves the pre-update properties in
+`.mitre-userdata/user_data.json` beside the generated folder, with properties
+for removed IDs also saved in `orphaned_v<version>.json`. Set `user_data_dir`
+in `config.toml` to change the backup location.
+
 ## Features
 
 ### Comprehensive Cross-Linking
@@ -119,6 +141,7 @@ repository_url = "https://raw.githubusercontent.com/mitre-attack/attack-stix-dat
 output_dir = "output"
 version = "19.1"
 verbose = true
+user_data_dir = ".mitre-userdata"
 
 # Embed Analytics within Detection Strategies
 # When true: Analytics embedded as tabs (requires obsidian-tab-panels plugin)

@@ -14,6 +14,7 @@ from .atlas_markdown_generator import AtlasMarkdownGenerator
 from .atlas_parser import AtlasParser
 from .markdown_generator import MarkdownGenerator
 from .stix_parser import StixParser
+from .user_data import UserDataManager
 
 DEFAULT_ATLAS_REPOSITORY_URL = (
     "https://raw.githubusercontent.com/mitre-atlas/atlas-data/main"
@@ -69,13 +70,12 @@ def create_main_readme(
         fd.write(content)
 
 
-def main(argv: list[str] | None = None) -> None:  # noqa: PLR0912, PLR0915
+def main(argv: list[str] | None = None) -> None:
     """Main function for obsidian-mitre-attack.
 
     Args:
         argv: Command-line arguments. If None, uses sys.argv[1:].
     """
-    domains: list[str] = ["enterprise-attack", "mobile-attack", "ics-attack"]
     parser = argparse.ArgumentParser(
         description="Download MITRE ATT&CK STIX data and parse it to Obsidian markdown notes."
     )
@@ -100,6 +100,13 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0912, PLR0915
         help="Print verbose output.",
     )
 
+    parser.add_argument(
+        "-u",
+        "--update",
+        action="store_true",
+        help="Replace the generated ATT&CK notes and preserve user-owned frontmatter.",
+    )
+
     args: argparse.Namespace = parser.parse_args(argv)
 
     try:
@@ -120,6 +127,41 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0912, PLR0915
     if not args.verbose:
         args.verbose = config["verbose"]
 
+    if args.update:
+        _update_notes(args, config)
+    else:
+        _generate_notes(args, config)
+
+
+def _update_notes(args: argparse.Namespace, config: dict[str, Any]) -> None:
+    manager = UserDataManager(
+        Path(args.output),
+        str(config["version"]),
+        config.get("user_data_dir", ".mitre-userdata"),
+    )
+    with manager.staging_directory() as staged:
+        old_version = manager.previous_version()
+        old_notes = manager.collect_notes(manager.output_dir)
+        user_data = {
+            attack_id: note.user_data
+            for attack_id, note in old_notes.items()
+            if note.user_data
+        }
+        manager.save_user_data(user_data)
+        staged_args = argparse.Namespace(**(vars(args) | {"output": str(staged)}))
+        _generate_notes(staged_args, config, user_data)
+        new_notes = manager.collect_notes(staged)
+        report = manager.report_update(old_version, old_notes, new_notes)
+        manager.install(staged)
+    print(f"\n{report}")
+
+
+def _generate_notes(  # noqa: PLR0915
+    args: argparse.Namespace,
+    config: dict[str, Any],
+    user_data: dict[str, dict[str, Any]] | None = None,
+) -> None:
+    domains = ["enterprise-attack", "mobile-attack", "ics-attack"]
     start_time = time.time()
     print(f"Downloading MITRE ATT&CK STIX data version {config['version']}...")
 
@@ -148,6 +190,7 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0912, PLR0915
         stix_data=stix_data,
         arguments=args,
         config=config,
+        user_data=user_data,
     )
 
     markdown_start = time.time()
