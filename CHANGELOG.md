@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Project logo (`resources/logo.svg`, `resources/logo.png`) shown in the
+  README, a GitHub social preview image (`resources/social-preview.png`), and
+  the stdlib-only script that generates them (`resources/generate_logo.py`).
 - MITRE ATLAS support (`atlas_enabled` in `config.toml`, on by default): downloads
   [mitre-atlas/atlas-data](https://github.com/mitre-atlas/atlas-data) and
   generates Obsidian notes for ATLAS Tactics, Techniques, Mitigations, and Case
