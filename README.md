@@ -1,5 +1,7 @@
 # obsidian-mitre-attack
 
+<p align="center"><img src="resources/logo.svg" alt="obsidian-mitre-attack logo" width="160"></p>
+
 Convert MITRE ATT&CK® knowledge base to Obsidian-compatible Markdown notes with advanced cross-linking and detection strategies for ATT&CK v19.1.
 
 [![Tests](https://github.com/reuteras/obsidian-mitre-attack/actions/workflows/tests.yml/badge.svg)](https://github.com/reuteras/obsidian-mitre-attack/actions/workflows/tests.yml)
