@@ -50,6 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The References column for software in group notes shows how the group's use of
+  the software is sourced, not a description of one of its techniques.
+- Software notes have a tag for every platform, not only the first.
 - The sectors of related assets are listed in asset notes.
 - Duplicate reference footnotes in campaign notes.
 - Mitigation notes left out techniques without an explicit deprecated flag.

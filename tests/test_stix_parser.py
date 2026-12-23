@@ -113,6 +113,59 @@ class TestMitigationTechniques:
 
 
 @pytest.mark.unit
+def test_group_software_uses_group_relationship():
+    """Test that software in a group is described by the group's use of it."""
+    common = {
+        "spec_version": "2.1",
+        "created": "2020-01-01T00:00:00.000Z",
+        "modified": "2020-01-01T00:00:00.000Z",
+    }
+    uuid = "00000000-0000-4000-8000-00000000000"
+
+    def entity(stix_type: str, number: int, attack_id: str) -> dict[str, Any]:
+        ref = {"source_name": "mitre-attack", "external_id": attack_id, "url": "u"}
+        return common | {
+            "type": stix_type,
+            "id": f"{stix_type}--{uuid}{number}",
+            "name": attack_id,
+            "external_references": [ref],
+        }
+
+    def uses(number: int, source: dict, target: dict, citation: str) -> dict[str, Any]:
+        return common | {
+            "type": "relationship",
+            "id": f"relationship--{uuid}{number}",
+            "relationship_type": "uses",
+            "source_ref": source["id"],
+            "target_ref": target["id"],
+            "description": f"(Citation: {citation})",
+            "external_references": [
+                {"source_name": citation, "url": "u", "description": "d"}
+            ],
+        }
+
+    group = entity("intrusion-set", 1, "G9999")
+    software = entity("malware", 2, "S9999") | {"is_family": True}
+    technique = entity("attack-pattern", 3, "T9999")
+    store = MemoryStore(
+        stix_data=[
+            group,
+            software,
+            technique,
+            uses(4, group, software, "Group report"),
+            uses(5, software, technique, "Software report"),
+        ]
+    )
+    parser = StixParser("unused", "0", stores={"enterprise-attack": store})
+
+    parser._get_groups()
+
+    group_obj = parser.groups[0]
+    assert group_obj.software_used[0]["description"] == "(Citation: Group report)"
+    assert [ref["name"] for ref in group_obj.external_references] == ["Group report"]
+
+
+@pytest.mark.unit
 class TestStixParserInitialization:
     """Test StixParser initialization."""
 

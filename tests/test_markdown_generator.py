@@ -17,6 +17,7 @@ from obsidian_mitre_attack.markdown_generator import (
 from obsidian_mitre_attack.models import (
     MITREAsset,
     MITREDetectionStrategy,
+    MITRESoftware,
     MITRETactic,
 )
 from obsidian_mitre_attack.stix_parser import StixParser
@@ -457,6 +458,22 @@ class TestAssetNotes:
         assert (
             "| Intermediate System | Electric, General | Access control. |" in content
         )
+
+
+@pytest.mark.unit
+def test_software_has_tag_for_each_platform(tmp_path: Path):
+    """Test that all platforms of software are used as tags."""
+    software = MITRESoftware(name="Tool", platforms=["Windows", "Office Suite"])
+    generator = MarkdownGenerator(
+        output_dir=str(tmp_path),
+        stix_data=_empty_parser(),
+        arguments=argparse.Namespace(tags="mitre/"),
+    )
+
+    lines = generator.create_software_notes_header(software).splitlines()
+
+    assert "  - mitre/Windows" in lines
+    assert "  - mitre/Office_Suite" in lines
 
 
 @pytest.mark.unit
