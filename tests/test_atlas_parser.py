@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
-
 import pytest
 import yaml
 
@@ -29,14 +27,6 @@ SAMPLE_MANIFEST = [
 ]
 
 
-def _mock_response(text: str) -> MagicMock:
-    """Build a mock requests.Response with the given body text."""
-    response = MagicMock()
-    response.text = text
-    response.raise_for_status = MagicMock()
-    return response
-
-
 @pytest.mark.unit
 class TestAtlasParserSourceResolution:
     """Test resolving the concrete ATLAS data URL from manifest.yaml, mocked."""
@@ -44,8 +34,8 @@ class TestAtlasParserSourceResolution:
     def test_resolve_latest(self, mocker):
         """Test that "latest" picks the first (newest) manifest entry."""
         mocker.patch(
-            "obsidian_mitre_attack.atlas_parser.requests.get",
-            return_value=_mock_response(yaml.safe_dump(SAMPLE_MANIFEST)),
+            "obsidian_mitre_attack.atlas_parser.fetch_text",
+            return_value=yaml.safe_dump(SAMPLE_MANIFEST),
         )
         parser = AtlasParser(repo_url="https://example.test/atlas", version="latest")
 
@@ -57,8 +47,8 @@ class TestAtlasParserSourceResolution:
     def test_resolve_pinned_version(self, mocker):
         """Test resolving a specific pinned release string."""
         mocker.patch(
-            "obsidian_mitre_attack.atlas_parser.requests.get",
-            return_value=_mock_response(yaml.safe_dump(SAMPLE_MANIFEST)),
+            "obsidian_mitre_attack.atlas_parser.fetch_text",
+            return_value=yaml.safe_dump(SAMPLE_MANIFEST),
         )
         parser = AtlasParser(repo_url="https://example.test/atlas", version="2026.05")
 
@@ -70,8 +60,8 @@ class TestAtlasParserSourceResolution:
     def test_resolve_unknown_version_raises(self, mocker):
         """Test that an unknown pinned release raises a clear error."""
         mocker.patch(
-            "obsidian_mitre_attack.atlas_parser.requests.get",
-            return_value=_mock_response(yaml.safe_dump(SAMPLE_MANIFEST)),
+            "obsidian_mitre_attack.atlas_parser.fetch_text",
+            return_value=yaml.safe_dump(SAMPLE_MANIFEST),
         )
         parser = AtlasParser(repo_url="https://example.test/atlas", version="1999.01")
 

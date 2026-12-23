@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from stix2 import Filter
+from stix2 import Filter, MemoryStore
 
 from obsidian_mitre_attack.models import (
     MITREAsset,
@@ -16,6 +16,50 @@ from obsidian_mitre_attack.models import (
     MITRETactic,
 )
 from obsidian_mitre_attack.stix_parser import StixParser
+
+
+@pytest.mark.unit
+class TestNameSanitizing:
+    """Test that names used in links match the note file names."""
+
+    def test_tactic_technique_link_uses_semicolon_for_colon(self):
+        """Test that a colon in a technique name becomes ';' like the file name."""
+        ref = {"source_name": "mitre-attack", "external_id": "TA9999", "url": "u"}
+        tactic = {
+            "type": "x-mitre-tactic",
+            "spec_version": "2.1",
+            "id": "x-mitre-tactic--00000000-0000-4000-8000-000000000001",
+            "created": "2020-01-01T00:00:00.000Z",
+            "modified": "2020-01-01T00:00:00.000Z",
+            "name": "Example Tactic",
+            "description": "Tactic.",
+            "x_mitre_shortname": "example-tactic",
+            "external_references": [ref],
+        }
+        technique = {
+            "type": "attack-pattern",
+            "spec_version": "2.1",
+            "id": "attack-pattern--00000000-0000-4000-8000-000000000002",
+            "created": "2020-01-01T00:00:00.000Z",
+            "modified": "2020-01-01T00:00:00.000Z",
+            "name": "Name: With Colon/Slash",
+            "description": "Technique.",
+            "kill_chain_phases": [
+                {"kill_chain_name": "mitre-attack", "phase_name": "example-tactic"}
+            ],
+            "external_references": [
+                {"source_name": "mitre-attack", "external_id": "T9999", "url": "u"}
+            ],
+        }
+        parser = StixParser.__new__(StixParser)
+        parser.verbose = False
+        parser.tactics = []
+        parser.enterprise_attack = MemoryStore(stix_data=[tactic, technique])
+
+        parser._get_tactics(domain="enterprise-attack")
+
+        names = [t["name"] for t in parser.tactics[0].techniques_used]
+        assert names == ["Name; With Colon／Slash"]  # noqa: RUF001
 
 
 @pytest.mark.unit

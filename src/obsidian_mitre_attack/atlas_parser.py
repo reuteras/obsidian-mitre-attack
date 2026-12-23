@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import requests
 import yaml
 
 from .atlas_models import (
@@ -13,6 +12,7 @@ from .atlas_models import (
     ATLASTactic,
     ATLASTechnique,
 )
+from .fetch import fetch_text
 
 # The ATLAS matrix's own id in the "relationships" section, used to look up
 # tactic ordering via "sequences" relationships.
@@ -60,9 +60,8 @@ class AtlasParser:
         """
         manifest_url = f"{self.url}/dist/manifest.yaml"
         self.verbose_log(message=f"Getting ATLAS manifest from {manifest_url}")
-        response = requests.get(url=manifest_url, timeout=30)
-        response.raise_for_status()
-        manifest: list[dict[str, Any]] = yaml.safe_load(response.text)
+        text = fetch_text(manifest_url)
+        manifest: list[dict[str, Any]] = yaml.safe_load(text)
 
         if self.version == "latest":
             release = manifest[0]
@@ -96,9 +95,8 @@ class AtlasParser:
         self.verbose_log(
             message=f"Getting ATLAS data (release {self.resolved_version}) from {source_url}"
         )
-        response = requests.get(url=source_url, timeout=30)
-        response.raise_for_status()
-        self.data = yaml.safe_load(response.text)
+        text = fetch_text(source_url)
+        self.data = yaml.safe_load(text)
         self.verbose_log(message="ATLAS data loaded successfully")
 
     def parse(self) -> None:

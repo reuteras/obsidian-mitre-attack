@@ -8,12 +8,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import requests
 import yaml
 from stix2 import MemoryStore
 
 from obsidian_mitre_attack.atlas_markdown_generator import AtlasMarkdownGenerator
 from obsidian_mitre_attack.atlas_parser import AtlasParser
+from obsidian_mitre_attack.fetch import fetch_text
 from obsidian_mitre_attack.markdown_generator import MarkdownGenerator
 from obsidian_mitre_attack.stix_parser import StixParser
 
@@ -58,9 +58,7 @@ def download_stix_data(test_config: dict[str, Any], cache_dir: Path) -> dict[str
         else:
             # Download and cache
             url = f"{test_config['repository_url']}/{domain}/{domain}-{test_config['version']}.json"
-            response = requests.get(url, timeout=60)
-            response.raise_for_status()
-            data = response.json()
+            data = json.loads(fetch_text(url))
             stix_data[domain] = data
 
             # Save to cache

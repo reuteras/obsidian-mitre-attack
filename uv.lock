@@ -650,7 +650,6 @@ version = "0.0.1"
 source = { editable = "." }
 dependencies = [
     { name = "pyyaml" },
-    { name = "requests" },
     { name = "stix2" },
 ]
 
@@ -670,8 +669,7 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "pyyaml", specifier = "==6.0.5" },
-    { name = "requests", specifier = ">=2.34.2" },
+    { name = "pyyaml", specifier = ">=6.0.5" },
     { name = "stix2", specifier = ">=3.0.1" },
 ]
 
