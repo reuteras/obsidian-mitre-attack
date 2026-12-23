@@ -14,7 +14,7 @@ from obsidian_mitre_attack.markdown_generator import (
     fix_description,
     remove_references,
 )
-from obsidian_mitre_attack.models import MITREDetectionStrategy
+from obsidian_mitre_attack.models import MITREDetectionStrategy, MITRETactic
 
 
 @pytest.mark.unit
@@ -422,6 +422,57 @@ class TestMarkdownGeneratorDetectionStrategies:
             "| [[Workstation \\| A0001]] | [[Workstation \\| Workstation]] |" in content
         )
         assert content.index("A0001") < content.index("A0003")
+
+
+@pytest.mark.unit
+class TestTacticTechniqueTable:
+    """Test the Techniques Used table in tactic notes."""
+
+    @staticmethod
+    def _render(tmp_path: Path, description: str) -> str:
+        tactic = MITRETactic(name="Execution")
+        tactic.id = "TA0002"
+        tactic.url = "https://attack.mitre.org/tactics/TA0002"
+        tactic.domain = "enterprise-attack"
+        tactic.description = "Tactic description."
+        tactic.techniques_used = {
+            "id": "T1059",
+            "name": "Command and Scripting Interpreter",
+            "description": description,
+        }
+        stix_data = SimpleNamespace(
+            tactics=[tactic],
+            techniques=[],
+            mitigations=[],
+            groups=[],
+            software=[],
+            campaigns=[],
+            assets=[],
+            data_sources=[],
+            data_components=[],
+            detection_strategies=[],
+            analytics=[],
+        )
+        generator = MarkdownGenerator(
+            output_dir=str(tmp_path),
+            stix_data=stix_data,
+            arguments=argparse.Namespace(tags=""),
+        )
+        generator.create_tactic_notes(domain="enterprise-attack")
+        return (
+            tmp_path / "Tactics" / "Enterprise attack" / "Execution - TA0002.md"
+        ).read_text(encoding="utf-8")
+
+    def test_single_line_description_is_not_truncated(self, tmp_path: Path):
+        """Test that a description without a newline keeps its last character."""
+        content = self._render(tmp_path, "Adversaries may abuse interpreters.")
+        assert "| Adversaries may abuse interpreters. |" in content
+
+    def test_multi_line_description_keeps_first_line(self, tmp_path: Path):
+        """Test that only the first line of a multi-line description is used."""
+        content = self._render(tmp_path, "First line.\n\nSecond paragraph.")
+        assert "| First line. |" in content
+        assert "Second paragraph." not in content
 
 
 @pytest.mark.integration

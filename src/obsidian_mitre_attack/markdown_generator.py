@@ -159,7 +159,7 @@ class MarkdownGenerator:
                             description: str = fix_description(
                                 description_str=technique["description"]
                             )
-                            description = description[0 : description.find("\n")]
+                            description = description.split("\n", 1)[0]
                             description = remove_references(text=description)
                             lines.append(
                                 f"| [[{technique['name']} - {technique['id']} \\| {technique['id']}]] | {technique['name']} | {description} |"

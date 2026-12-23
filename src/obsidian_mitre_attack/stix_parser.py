@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import time as time_module
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
-import requests
 from stix2 import Filter, MemoryStore
 
+from .fetch import fetch_text
 from .models import (
     MITREAnalytic,
     MITREAsset,
@@ -55,8 +56,7 @@ class StixParser:
         def download_domain(domain: str) -> tuple[str, dict]:
             """Download STIX data for a specific domain."""
             url = f"{self.url}/{domain}/{domain}-{version}.json"
-            response = requests.get(url=url, timeout=30)
-            return domain, response.json()
+            return domain, json.loads(fetch_text(url))
 
         # Download all domains in parallel using thread pool
         domain_data = {}
@@ -212,7 +212,7 @@ class StixParser:
                                     "id": technique_id,
                                     "name": technique["name"]
                                     .replace("/", "／")  # noqa: RUF001
-                                    .replace(":", "："),  # noqa: RUF001
+                                    .replace(":", ";"),
                                     "description": technique["description"],
                                 }
 
@@ -519,7 +519,7 @@ class StixParser:
                     item = {
                         "name": mitigation.get("name")
                         .replace("/", "／")  # noqa: RUF001
-                        .replace(":", "："),  # noqa: RUF001
+                        .replace(":", ";"),
                         "description": description,
                         "id": mitigation_id,
                     }
@@ -616,7 +616,7 @@ class StixParser:
                                     "id": sub_id,
                                     "name": subtechnique["name"]
                                     .replace("/", "／")  # noqa: RUF001
-                                    .replace(":", "："),  # noqa: RUF001
+                                    .replace(":", ";"),
                                 }
                             )
 
@@ -676,7 +676,7 @@ class StixParser:
                         "name": targeted_assets_name.replace(
                             "/",
                             "／",  # noqa: RUF001
-                        ).replace(":", "："),  # noqa: RUF001
+                        ).replace(":", ";"),
                         "id": targeted_assets_id,
                         "description": targeted_assets_description,
                     }
@@ -783,7 +783,7 @@ class StixParser:
                             "id": external_id,
                             "name": technique["name"]
                             .replace("/", "／")  # noqa: RUF001
-                            .replace(":", "："),  # noqa: RUF001
+                            .replace(":", ";"),
                             "description": relationship.get("description", ""),
                             "domain": relationship.get("x_mitre_domains", domain),
                         }
@@ -2049,7 +2049,7 @@ class StixParser:
                                 "technique_name": technique.name.replace(
                                     "/",
                                     "／",  # noqa: RUF001
-                                ).replace(":", "："),  # noqa: RUF001
+                                ).replace(":", ";"),
                                 "technique_id": technique_id,
                                 "domain": domain,
                             }
@@ -2300,7 +2300,7 @@ class StixParser:
                                     "technique_name": technique_name.replace(
                                         "/",
                                         "／",  # noqa: RUF001
-                                    ).replace(":", "："),  # noqa: RUF001
+                                    ).replace(":", ";"),
                                     "technique_id": technique_id,
                                     "description": technique_description,
                                     "domain": technique_domain,
@@ -2496,7 +2496,7 @@ class StixParser:
                             "technique_name": technique_name.replace(
                                 "/",
                                 "／",  # noqa: RUF001
-                            ).replace(":", "："),  # noqa: RUF001
+                            ).replace(":", ";"),
                             "technique_id": technique_id,
                             "description": technique_description,
                             "domain": tech_domain,
@@ -2670,7 +2670,7 @@ class StixParser:
                                 "technique_id": technique_id,
                                 "technique_name": technique["name"]
                                 .replace("/", "／")  # noqa: RUF001
-                                .replace(":", "："),  # noqa: RUF001
+                                .replace(":", ";"),
                             }
 
                         # Assets targeted by the detected technique
@@ -2685,7 +2685,7 @@ class StixParser:
                                     "id": asset_id,
                                     "name": asset["name"]
                                     .replace("/", "／")  # noqa: RUF001
-                                    .replace(":", "："),  # noqa: RUF001
+                                    .replace(":", ";"),
                                 }
                                 assets_added.add(asset_id)
 
