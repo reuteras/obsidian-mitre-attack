@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+from .models import sanitize_name
+
+if TYPE_CHECKING:
+    import argparse
+
+    from .atlas_parser import AtlasParser
 
 # Matches inline markdown links to other ATLAS objects, e.g.
 # "[Create Proxy AI Model](/techniques/AML.T0005)". These are the only
@@ -18,8 +25,8 @@ ATLAS_LINK_PATTERN = re.compile(
 def convert_atlas_local_links(text: str) -> str:
     """Convert inline ATLAS markdown links to Obsidian wikilinks."""
 
-    def match_link(match: Any) -> str:
-        name: str = match.group(1).replace("/", "／").replace(":", ";")  # noqa: RUF001
+    def match_link(match: re.Match[str]) -> str:
+        name: str = sanitize_name(match.group(1))
         atlas_id: str = match.group(2)
         return f"[[{name} - {atlas_id}]]"
 
@@ -32,9 +39,9 @@ class AtlasMarkdownGenerator:
     def __init__(
         self,
         output_dir: str,
-        atlas_data,
-        arguments,
-        config: dict | None = None,
+        atlas_data: AtlasParser,
+        arguments: argparse.Namespace,
+        config: dict[str, Any] | None = None,
     ) -> None:
         """Initialize the class."""
         self.output_dir = Path(output_dir, "ATLAS")

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `--no-verbose` to override `verbose = true` in `config.toml`.
 - Project logo (`resources/logo.svg`, `resources/logo.png`) shown in the
   README, a GitHub social preview image (`resources/social-preview.png`), and
   the stdlib-only script that generates them (`resources/generate_logo.py`).
@@ -34,6 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Progress output uses `logging` and is written to stderr. `--verbose` sets the
+  log level.
+- `repository_url`, `output_dir` and `verbose` have defaults when missing from
+  `config.toml`. A missing `version` gives a clear error.
+- The model classes are dataclasses with explicit `add_*` methods.
 - Updated to ATT&CK STIX data version 18.0
 - Rewrote README with comprehensive documentation
 - Improved markdown generator for detection strategies
@@ -44,6 +50,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The sectors of related assets are listed in asset notes.
+- Duplicate reference footnotes in campaign notes.
+- Mitigation notes left out techniques without an explicit deprecated flag.
+- Generation failed for releases where data components have no ATT&CK ID, such
+  as v16.1.
 - All Ruff linting errors resolved with appropriate noqa comments
 - Unused variable warnings (RUF059, F841)
 - Complex function warnings (PLR0915, PLR0912) with noqa annotations
@@ -53,6 +64,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Performance
 
+- Index STIX objects once instead of querying them repeatedly. A full run takes
+  about 10 seconds instead of more than 2 minutes.
 - Added caching for technique lookups in groups parsing
 - Pre-cache relationships and objects for faster detection strategy parsing
 - Optimized software parsing with relationship caching

@@ -81,18 +81,11 @@ def _new_stix_parser(
     test_config: dict[str, Any], stores: dict[str, MemoryStore]
 ) -> StixParser:
     """Create a StixParser with empty results that reuses the shared stores."""
-    # Create parser with network disabled (we'll inject data)
-    parser = StixParser.__new__(StixParser)
-    parser.url = test_config["repository_url"]
-    parser.version = test_config["version"]
-    parser.verbose = test_config["verbose"]
-    parser.techniques = []
-    parser.tactics = []
-    parser.mitigations = []
-    parser.enterprise_attack = stores["enterprise-attack"]
-    parser.mobile_attack = stores["mobile-attack"]
-    parser.ics_attack = stores["ics-attack"]
-    return parser
+    return StixParser(
+        repo_url=test_config["repository_url"],
+        version=test_config["version"],
+        stores=stores,
+    )
 
 
 @pytest.fixture
@@ -156,7 +149,6 @@ def download_atlas_data(
     parser = AtlasParser(
         repo_url=atlas_test_config["atlas_repository_url"],
         version=atlas_test_config["atlas_version"],
-        verbose=False,
     )
     parser.get_data()
 
@@ -170,14 +162,10 @@ def _new_atlas_parser(
     atlas_test_config: dict[str, Any], data: dict[str, Any]
 ) -> AtlasParser:
     """Create an AtlasParser with empty results and injected cached data."""
-    parser = AtlasParser.__new__(AtlasParser)
-    parser.url = atlas_test_config["atlas_repository_url"]
-    parser.version = atlas_test_config["atlas_version"]
-    parser.verbose = atlas_test_config["verbose"]
-    parser.tactics = []
-    parser.techniques = []
-    parser.mitigations = []
-    parser.case_studies = []
+    parser = AtlasParser(
+        repo_url=atlas_test_config["atlas_repository_url"],
+        version=atlas_test_config["atlas_version"],
+    )
     parser.resolved_version = atlas_test_config["atlas_version"]
     parser.data = data
     return parser

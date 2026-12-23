@@ -51,10 +51,8 @@ class TestNameSanitizing:
                 {"source_name": "mitre-attack", "external_id": "T9999", "url": "u"}
             ],
         }
-        parser = StixParser.__new__(StixParser)
-        parser.verbose = False
-        parser.tactics = []
-        parser.enterprise_attack = MemoryStore(stix_data=[tactic, technique])
+        store = MemoryStore(stix_data=[tactic, technique])
+        parser = StixParser("unused", "0", stores={"enterprise-attack": store})
 
         parser._get_tactics(domain="enterprise-attack")
 
@@ -63,14 +61,68 @@ class TestNameSanitizing:
 
 
 @pytest.mark.unit
+class TestMitigationTechniques:
+    """Test the techniques listed for a mitigation."""
+
+    @pytest.mark.parametrize(
+        ("flags", "expected"),
+        [
+            ({}, ["T9999"]),
+            ({"x_mitre_deprecated": False, "revoked": False}, ["T9999"]),
+            ({"x_mitre_deprecated": True}, []),
+            ({"revoked": True}, []),
+        ],
+    )
+    def test_skips_only_deprecated_or_revoked(
+        self, flags: dict[str, bool], expected: list[str]
+    ):
+        """Test that a technique without the deprecated flag is included."""
+        common = {
+            "spec_version": "2.1",
+            "created": "2020-01-01T00:00:00.000Z",
+            "modified": "2020-01-01T00:00:00.000Z",
+        }
+        uuid = "00000000-0000-4000-8000-00000000000"
+        technique = common | {
+            "type": "attack-pattern",
+            "id": f"attack-pattern--{uuid}1",
+            "name": "Technique",
+            "external_references": [
+                {"source_name": "mitre-attack", "external_id": "T9999", "url": "u"}
+            ],
+        }
+        mitigation = common | {
+            "type": "course-of-action",
+            "id": f"course-of-action--{uuid}2",
+            "name": "Mitigation",
+            "x_mitre_domains": ["enterprise-attack"],
+        }
+        relationship = common | {
+            "type": "relationship",
+            "id": f"relationship--{uuid}3",
+            "relationship_type": "mitigates",
+            "source_ref": mitigation["id"],
+            "target_ref": technique["id"],
+        }
+        store = MemoryStore(stix_data=[technique | flags, mitigation, relationship])
+        parser = StixParser("unused", "0", stores={"enterprise-attack": store})
+
+        parser._get_mitigations("enterprise-attack")
+
+        assert [t["id"] for t in parser.mitigations[0].mitigates] == expected
+
+
+@pytest.mark.unit
 class TestStixParserInitialization:
     """Test StixParser initialization."""
 
     def test_parser_has_memory_stores(self, stix_parser: StixParser):
         """Test that parser has all three domain memory stores."""
-        assert stix_parser.enterprise_attack is not None
-        assert stix_parser.mobile_attack is not None
-        assert stix_parser.ics_attack is not None
+        assert set(stix_parser.stores) == {
+            "enterprise-attack",
+            "mobile-attack",
+            "ics-attack",
+        }
 
     def test_parser_attributes(
         self, stix_parser: StixParser, test_config: dict[str, Any]
@@ -85,13 +137,13 @@ class TestStixParserInitialization:
     def test_memory_stores_have_data(self, stix_parser: StixParser):
         """Test that memory stores contain data."""
         # Check enterprise attack has tactics
-        enterprise_tactics = stix_parser.enterprise_attack.query(
+        enterprise_tactics = stix_parser.stores["enterprise-attack"].query(
             [Filter(prop="type", op="=", value="x-mitre-tactic")]
         )
         assert len(enterprise_tactics) > 0
 
         # Check enterprise attack has techniques
-        enterprise_techniques = stix_parser.enterprise_attack.query(
+        enterprise_techniques = stix_parser.stores["enterprise-attack"].query(
             [Filter(prop="type", op="=", value="attack-pattern")]
         )
         assert len(enterprise_techniques) > 0
@@ -391,26 +443,3 @@ class TestStixParserFullWorkflow:
             if len(g.techniques_used) > 0 or len(g.software_used) > 0
         ]
         assert len(groups_with_data) > 0
-
-
-@pytest.mark.unit
-class TestStixParserHelpers:
-    """Test StixParser helper methods."""
-
-    def test_verbose_log_enabled(self, test_config: dict[str, Any], capsys):
-        """Test verbose logging when enabled."""
-        parser = StixParser.__new__(StixParser)
-        parser.verbose = True
-        parser.verbose_log(message="Test message")
-
-        captured = capsys.readouterr()
-        assert "Test message" in captured.out
-
-    def test_verbose_log_disabled(self, test_config: dict[str, Any], capsys):
-        """Test verbose logging when disabled."""
-        parser = StixParser.__new__(StixParser)
-        parser.verbose = False
-        parser.verbose_log(message="Test message")
-
-        captured = capsys.readouterr()
-        assert "Test message" not in captured.out
