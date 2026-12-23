@@ -750,6 +750,7 @@ class MarkdownGenerator:
                     description = fix_description(
                         description_str=software["description"]
                     )
+                    description = description.replace("\n", "<br />")
                     lines.append(
                         f"| [[{software['name']} \\| {software['id']}]] | [[{software['name']} \\| {software['name']}]] | {description} | {software['software_techniques']} |"
                     )
@@ -801,8 +802,7 @@ class MarkdownGenerator:
             f"  - {self.tags_prefix}{software.type}",
         ]
 
-        # Only the first platform is used as a tag
-        for platform in software.platforms[:1]:
+        for platform in software.platforms:
             lines.append(f"  - {self.tags_prefix}{platform.replace(' ', '_')}")
 
         lines.extend(["", "---", "", f"## {software.name}", ""])

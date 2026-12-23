@@ -522,6 +522,7 @@ class StixParser:
             if not software_id or software_id in added:
                 continue
             added.add(software_id)
+            group_obj.add_external_references(_external_refs(relationship))
 
             uses = [
                 use
@@ -532,7 +533,7 @@ class StixParser:
                 {
                     "name": software["name"],
                     "id": software_id,
-                    "description": uses[-1].get("description", "") if uses else "",
+                    "description": relationship.get("description", ""),
                     "software_techniques": self._technique_links(uses, technique_names),
                 }
             )
