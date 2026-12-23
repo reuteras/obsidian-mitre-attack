@@ -149,7 +149,6 @@ def download_atlas_data(
     parser = AtlasParser(
         repo_url=atlas_test_config["atlas_repository_url"],
         version=atlas_test_config["atlas_version"],
-        verbose=False,
     )
     parser.get_data()
 

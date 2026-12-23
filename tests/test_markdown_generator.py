@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from stix2 import MemoryStore
@@ -21,6 +20,11 @@ from obsidian_mitre_attack.models import (
     MITRETactic,
 )
 from obsidian_mitre_attack.stix_parser import StixParser
+
+
+def _empty_parser() -> StixParser:
+    """Return a parser without any ATT&CK objects."""
+    return StixParser("unused", "0", stores={"enterprise-attack": MemoryStore()})
 
 
 @pytest.mark.unit
@@ -398,19 +402,8 @@ class TestMarkdownGeneratorDetectionStrategies:
             }
         )
         detection_strategy.add_asset({"id": "A0001", "name": "Workstation"})
-        stix_data = SimpleNamespace(
-            tactics=[],
-            techniques=[],
-            mitigations=[],
-            groups=[],
-            software=[],
-            campaigns=[],
-            assets=[],
-            data_sources=[],
-            data_components=[],
-            detection_strategies=[detection_strategy],
-            analytics=[],
-        )
+        stix_data = _empty_parser()
+        stix_data.detection_strategies = [detection_strategy]
         generator = MarkdownGenerator(
             output_dir=str(tmp_path),
             stix_data=stix_data,
@@ -448,9 +441,7 @@ class TestAssetNotes:
                 "description": "Access control.",
             }
         )
-        stix_data = StixParser(
-            repo_url="unused", version="0", stores={"ics-attack": MemoryStore()}
-        )
+        stix_data = _empty_parser()
         stix_data.assets = [asset]
         generator = MarkdownGenerator(
             output_dir=str(tmp_path),
@@ -486,19 +477,8 @@ class TestTacticTechniqueTable:
                 "description": description,
             }
         )
-        stix_data = SimpleNamespace(
-            tactics=[tactic],
-            techniques=[],
-            mitigations=[],
-            groups=[],
-            software=[],
-            campaigns=[],
-            assets=[],
-            data_sources=[],
-            data_components=[],
-            detection_strategies=[],
-            analytics=[],
-        )
+        stix_data = _empty_parser()
+        stix_data.tactics = [tactic]
         generator = MarkdownGenerator(
             output_dir=str(tmp_path),
             stix_data=stix_data,
