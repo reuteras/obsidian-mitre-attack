@@ -4,9 +4,22 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any, TextIO
+from typing import TYPE_CHECKING, Any, TextIO
 
+from .models import sanitize_name
 from .user_data import add_user_fields
+
+if TYPE_CHECKING:
+    import argparse
+
+    from .models import (
+        MITREAnalytic,
+        MITREAsset,
+        MITRECampaign,
+        MITRESoftware,
+        MITRETechnique,
+    )
+    from .stix_parser import StixParser
 
 # Pre-compiled regex patterns for performance
 CITATION_PATTERN = re.compile(r"\(Citation: ([^)]+?)\)")
@@ -24,7 +37,7 @@ MAX_TABLE_DESCRIPTION_LENGTH = 200
 def fix_description(description_str: str) -> str:
     """Fix the description of a technique."""
 
-    def match_citation(match) -> Any:
+    def match_citation(match: re.Match[str]) -> str:
         return "[^" + match.group(1).replace(" ", "_") + "]"
 
     description: str = CITATION_PATTERN.sub(match_citation, description_str)
@@ -34,17 +47,17 @@ def fix_description(description_str: str) -> str:
 def convert_to_local_links(text: str) -> str:
     """Function to convert to local links."""
 
-    def match_link(match) -> Any:
+    def match_link(match: re.Match[str]) -> str:
         if match.group(2)[0] == "T" or match.group(2)[0] == "M":
             return (
                 "[["
-                + match.group(1).replace("/", "／").replace(":", ";")  # noqa: RUF001
+                + sanitize_name(match.group(1))
                 + " - "
                 + match.group(2).replace("/", ".")
                 + "]]"
             )
         else:
-            return "[[" + match.group(1).replace("/", "／").replace(":", ";") + "]]"  # noqa: RUF001
+            return "[[" + sanitize_name(match.group(1)) + "]]"
 
     # Fix inconsistent links from Mitre
     if "[Exaramel](https://attack.mitre.org/software/S0343)" in text:
@@ -68,9 +81,9 @@ class MarkdownGenerator:
     def __init__(
         self,
         output_dir: str,
-        stix_data,
-        arguments,
-        config: dict | None = None,
+        stix_data: StixParser,
+        arguments: argparse.Namespace,
+        config: dict[str, Any] | None = None,
         user_data: dict[str, dict[str, Any]] | None = None,
     ) -> None:
         """Initialize the class."""
@@ -170,7 +183,7 @@ class MarkdownGenerator:
                     content = content.replace("MITRE_URL", tactic.url)
                     self._write_note(fd, content, tactic.id)
 
-    def create_technique_notes_header(self, technique) -> str:
+    def create_technique_notes_header(self, technique: MITRETechnique) -> str:
         """Function to create markdown headers for techniques."""
         lines = [
             "---\naliases:",
@@ -196,7 +209,9 @@ class MarkdownGenerator:
         lines.extend(["---", ""])
         return "\n".join(lines)
 
-    def create_technique_notes_subtechnique(self, content: str, technique) -> str:
+    def create_technique_notes_subtechnique(
+        self, content: str, technique: MITRETechnique
+    ) -> str:
         """Function to create markdown notes for sub-techniques."""
         lines = []
 
@@ -241,7 +256,9 @@ class MarkdownGenerator:
 
         return content + "\n".join(lines)
 
-    def create_technique_notes_information(self, content: str, technique) -> str:
+    def create_technique_notes_information(
+        self, content: str, technique: MITRETechnique
+    ) -> str:
         """Function to create markdown notes for technique information."""
         lines = []
 
@@ -297,7 +314,9 @@ class MarkdownGenerator:
 
         return content + "\n".join(lines)
 
-    def create_technique_notes_procedure_examples(self, content: str, technique) -> str:
+    def create_technique_notes_procedure_examples(
+        self, content: str, technique: MITRETechnique
+    ) -> str:
         """Function to create markdown notes for procedure examples."""
         if technique.procedure_examples:
             lines = [
@@ -312,12 +331,14 @@ class MarkdownGenerator:
                 )
                 description = description.replace("\n", "<br />")
                 lines.append(
-                    f"| [[{example['name'].replace('/', '／').replace(':', ';')} \\| {example['id']}]] | [[{example['name'].replace('/', '／').replace(':', ';')} \\| {example['name'].replace('/', '／').replace(':', ';')}]] | {description} |"  # noqa: RUF001
+                    f"| [[{sanitize_name(example['name'])} \\| {example['id']}]] | [[{sanitize_name(example['name'])} \\| {sanitize_name(example['name'])}]] | {description} |"
                 )
             return content + "\n".join(lines)
         return content
 
-    def create_technique_notes_targeted_assets(self, content: str, technique) -> str:
+    def create_technique_notes_targeted_assets(
+        self, content: str, technique: MITRETechnique
+    ) -> str:
         """Function to create markdown notes for targeted assets."""
         if technique.targeted_assets:
             lines = [
@@ -335,7 +356,9 @@ class MarkdownGenerator:
             return content + "\n".join(lines)
         return content
 
-    def create_technique_notes_mitigations(self, content: str, technique) -> str:
+    def create_technique_notes_mitigations(
+        self, content: str, technique: MITRETechnique
+    ) -> str:
         """Function to create markdown notes for mitigations."""
         lines = ["", "### Mitigations"]
 
@@ -376,7 +399,9 @@ class MarkdownGenerator:
 
         return content + "\n".join(lines)
 
-    def create_technique_notes_detection(self, content: str, technique) -> str:
+    def create_technique_notes_detection(
+        self, content: str, technique: MITRETechnique
+    ) -> str:
         """Function to create markdown notes for detection strategies."""
         if technique.detection_strategies:
             lines = [
@@ -668,12 +693,12 @@ class MarkdownGenerator:
                         "| --- | --- |",
                     ]
                 )
-                for alias in group.aliases_references:
-                    if "url" not in alias:
+                for reference in group.aliases_references:
+                    if "url" not in reference:
                         description: str = fix_description(
-                            description_str=alias["description"]
+                            description_str=reference["description"]
                         ).replace("\n", "<br />")
-                        lines.append(f"| {alias['name']} | {description} |")
+                        lines.append(f"| {reference['name']} | {description} |")
                 lines.append("")
 
             # Techniques used by group
@@ -748,12 +773,12 @@ class MarkdownGenerator:
                     ref_lines.append(f"[^{name}]: [{ref['description']}]({ref['url']})")
 
             if group.aliases_references:
-                for alias in group.aliases_references:
-                    if "url" in alias:
-                        name = alias["name"].replace(" ", "_")
+                for reference in group.aliases_references:
+                    if "url" in reference:
+                        name = reference["name"].replace(" ", "_")
                         if name in cited_refs:
                             ref_lines.append(
-                                f"[^{name}]: [{alias['description']}]({alias['url']})"
+                                f"[^{name}]: [{reference['description']}]({reference['url']})"
                             )
 
             content = content + "\n".join(ref_lines)
@@ -763,7 +788,7 @@ class MarkdownGenerator:
             with open(file=group_file, mode="w", encoding="utf-8") as fd:
                 self._write_note(fd, content, group.id)
 
-    def create_software_notes_header(self, software) -> str:
+    def create_software_notes_header(self, software: MITRESoftware) -> str:
         """Function to create markdown headers for software."""
         lines = [
             f"---\naliases:\n  - {software.id}",
@@ -776,12 +801,9 @@ class MarkdownGenerator:
             f"  - {self.tags_prefix}{software.type}",
         ]
 
-        if software.platforms and software.platforms != "":
-            for platform in software.platforms:
-                if platform:
-                    lines.append(
-                        f"  - {self.tags_prefix}{platform[0].replace(' ', '_')}"
-                    )
+        # Only the first platform is used as a tag
+        for platform in software.platforms[:1]:
+            lines.append(f"  - {self.tags_prefix}{platform.replace(' ', '_')}")
 
         lines.extend(["", "---", "", f"## {software.name}", ""])
 
@@ -799,11 +821,8 @@ class MarkdownGenerator:
             ]
         )
 
-        if software.platforms and software.platforms != [[]]:
-            platforms: list[str] = [
-                ", ".join(platform) for platform in software.platforms
-            ]
-            lines.append(f"> Platforms: {''.join(platforms)}")
+        if software.platforms:
+            lines.append(f"> Platforms: {', '.join(software.platforms)}")
         if software.aliases:
             lines.append(f"> Associated Software: {', '.join(software.aliases)}")
         if software.contributors:
@@ -821,7 +840,7 @@ class MarkdownGenerator:
 
         return "\n".join(lines)
 
-    def create_software_notes_info(self, content: str, software) -> str:
+    def create_software_notes_info(self, content: str, software: MITRESoftware) -> str:
         """Function to create markdown notes for software information."""
         lines = ["### Techniques Used"]
 
@@ -854,7 +873,7 @@ class MarkdownGenerator:
                     if ref["source_name"] == "mitre-attack":
                         external_id = ref["external_id"]
                 lines.append(
-                    f"| {domain} | [[{technique['technique'].name.replace('/', '／').replace(':', ';')} - {external_id} \\| {external_id}]] | {technique['technique'].name} | {description} |"  # noqa: RUF001
+                    f"| {domain} | [[{sanitize_name(technique['technique'].name)} - {external_id} \\| {external_id}]] | {technique['technique'].name} | {description} |"
                 )
 
         # Groups that use this software
@@ -926,7 +945,7 @@ class MarkdownGenerator:
             with open(file=software_file, mode="w", encoding="utf-8") as fd:
                 self._write_note(fd, content, software.id)
 
-    def create_campaign_notes_header(self, campaign) -> str:
+    def create_campaign_notes_header(self, campaign: MITRECampaign) -> str:
         """Function to create markdown headers for campaigns."""
         lines = [
             "---\naliases:",
@@ -1025,7 +1044,7 @@ class MarkdownGenerator:
                         )
                         description = description.replace("\n", "<br />")
                         lines.append(
-                            f"| {domain} | [[{technique['technique_name'].replace('/', '／').replace(':', ';')} - {technique['technique_id']} \\| {technique['technique_id']}]] | {technique['technique_name']} | {description} |"  # noqa: RUF001
+                            f"| {domain} | [[{sanitize_name(technique['technique_name'])} - {technique['technique_id']} \\| {technique['technique_id']}]] | {technique['technique_name']} | {description} |"
                         )
 
                 # Software used in campaign
@@ -1083,7 +1102,7 @@ class MarkdownGenerator:
                 content = content.replace("MITRE_URL", campaign.url)
                 self._write_note(fd, content, campaign.id)
 
-    def create_tool_notes_header(self, asset) -> str:
+    def create_tool_notes_header(self, asset: MITREAsset) -> str:
         """Function to create markdown headers for tools."""
         lines = [
             f"---\naliases:\n  - {asset.id}",
@@ -1095,14 +1114,10 @@ class MarkdownGenerator:
             f"  - {self.tags_prefix}mitre_attack",
         ]
 
-        if asset.platforms and asset.platforms != "":
-            for platform in asset.platforms[0]:
-                if platform:
-                    lines.append(f"  - {self.tags_prefix}{platform.replace(' ', '_')}")
-        if asset.sectors and asset.sectors != "":
-            for sector in asset.sectors[0]:
-                if sector:
-                    lines.append(f"  - {self.tags_prefix}{sector.replace(' ', '_')}")
+        for platform in asset.platforms:
+            lines.append(f"  - {self.tags_prefix}{platform.replace(' ', '_')}")
+        for sector in asset.sectors:
+            lines.append(f"  - {self.tags_prefix}{sector.replace(' ', '_')}")
 
         lines.extend(["---", "", f"## {asset.name}", ""])
 
@@ -1117,12 +1132,10 @@ class MarkdownGenerator:
             ]
         )
 
-        if asset.platforms and asset.platforms != [[]]:
-            platforms: list[str] = [", ".join(platform) for platform in asset.platforms]
-            lines.append(f"> Platforms: {''.join(platforms)}")
-        if asset.sectors and asset.sectors != [[]]:
-            sectors: list[str] = [", ".join(sector) for sector in asset.sectors]
-            lines.append(f"> Sectors: {''.join(sectors)}")
+        if asset.platforms:
+            lines.append(f"> Platforms: {', '.join(asset.platforms)}")
+        if asset.sectors:
+            lines.append(f"> Sectors: {', '.join(asset.sectors)}")
 
         lines.extend(
             [
@@ -1166,17 +1179,10 @@ class MarkdownGenerator:
                             description_str=related_asset["description"]
                         )
                         description = description.replace("\n", "<br />")
-                        try:
-                            sectors = [
-                                ", ".join(sector) for sector in related_asset.sectors
-                            ]
-                            lines.append(
-                                f"| {related_asset['name']} | {', '.join(sectors)} | {description} |"
-                            )
-                        except AttributeError:
-                            lines.append(
-                                f"| {related_asset['name']} | | {description} |"
-                            )
+                        sectors = ", ".join(related_asset["sectors"])
+                        lines.append(
+                            f"| {related_asset['name']} | {sectors} | {description} |"
+                        )
 
                 # Techniques Addressed by Asset
                 if asset.techniques_used:
@@ -1303,18 +1309,12 @@ class MarkdownGenerator:
                     ]
                 )
 
-                if data_source.platforms and data_source.platforms != [[]]:
-                    platforms: list[str] = [
-                        ", ".join(platform) for platform in data_source.platforms
-                    ]
-                    lines.append(f"> Platforms: {''.join(platforms)}")
-                if data_source.collection_layers and data_source.collection_layers != [
-                    []
-                ]:
-                    layers: list[str] = [
-                        ", ".join(layer) for layer in data_source.collection_layers
-                    ]
-                    lines.append(f"> Collection Layers: {''.join(layers)}")
+                if data_source.platforms:
+                    lines.append(f"> Platforms: {', '.join(data_source.platforms)}")
+                if data_source.collection_layers:
+                    lines.append(
+                        f"> Collection Layers: {', '.join(data_source.collection_layers)}"
+                    )
 
                 lines.extend(
                     [
@@ -1328,14 +1328,14 @@ class MarkdownGenerator:
                 )
 
                 # Data Components
-                for related_data_source in data_source.data_components[0]:
+                for related_data_source in data_source.data_components:
                     lines.append(
                         f"- [[#{related_data_source['data_component_parent']}; {related_data_source['data_component_name']} \\| {related_data_source['data_component_name']}]]"
                     )
 
                 lines.append("")
 
-                for related_data_source in data_source.data_components[0]:
+                for related_data_source in data_source.data_components:
                     lines.append(
                         f"### {related_data_source['data_component_parent']}; {related_data_source['data_component_name']}"
                     )
@@ -1496,7 +1496,7 @@ class MarkdownGenerator:
 
                 self._write_note(fd, content, data_component.id)
 
-    def _generate_analytic_content(self, analytic) -> str:
+    def _generate_analytic_content(self, analytic: MITREAnalytic) -> str:
         """Generate the content for an analytic (for embedding in detection strategies).
 
         Args:

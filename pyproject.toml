@@ -124,6 +124,8 @@ show_missing = true
 skip_covered = false
 
 [tool.mypy]
+check_untyped_defs = true
+
 [[tool.mypy.overrides]]
 module = ["stix2.*"]
 ignore_missing_imports = true

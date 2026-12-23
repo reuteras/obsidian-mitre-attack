@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import logging
+import tomllib
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from obsidian_mitre_attack import create_main_readme, main
+from obsidian_mitre_attack import CONFIG_DEFAULTS, create_main_readme, main
 
 
 @pytest.mark.integration
@@ -132,3 +134,63 @@ class TestConfigHandling:
 
         # Should have tags but without prefix
         assert "mitre_attack" in content
+        assert "This is a collection of the MITRE ATT&CK®[^mitre] framework" in content
+
+    def test_defaults_match_default_config(self):
+        """Test that the built-in defaults follow default-config.toml."""
+        default_config = Path(__file__).parent.parent / "default-config.toml"
+        config = tomllib.loads(default_config.read_text(encoding="utf-8"))
+        assert {key: config[key] for key in CONFIG_DEFAULTS} == CONFIG_DEFAULTS
+
+    def test_missing_settings_use_defaults(self, tmp_path: Path, monkeypatch):
+        """Test that only version is required in config.toml."""
+        calls = _capture_generate(monkeypatch)
+        monkeypatch.chdir(tmp_path)
+        Path("config.toml").write_text('version = "20.1"\n', encoding="utf-8")
+
+        main([])
+
+        args, config = calls[0]
+        assert args.output == CONFIG_DEFAULTS["output_dir"]
+        assert args.verbose is CONFIG_DEFAULTS["verbose"]
+        assert config["repository_url"] == CONFIG_DEFAULTS["repository_url"]
+
+    def test_missing_version(self, tmp_path: Path, monkeypatch):
+        """Test that a missing version gives a clear error."""
+        monkeypatch.chdir(tmp_path)
+        Path("config.toml").write_text('output_dir = "out"\n', encoding="utf-8")
+        with pytest.raises(ValueError, match="'version'"):
+            main([])
+
+    @pytest.mark.parametrize(
+        ("configured", "argv", "level"),
+        [
+            ("true", [], logging.DEBUG),
+            ("true", ["--no-verbose"], logging.INFO),
+            ("false", [], logging.INFO),
+            ("false", ["-v"], logging.DEBUG),
+        ],
+    )
+    def test_verbose_sets_log_level(
+        self, tmp_path: Path, monkeypatch, configured: str, argv: list[str], level: int
+    ):
+        """Test that the command line overrides verbose in config.toml."""
+        _capture_generate(monkeypatch)
+        monkeypatch.chdir(tmp_path)
+        Path("config.toml").write_text(
+            f'version = "20.1"\nverbose = {configured}\n', encoding="utf-8"
+        )
+
+        main(argv)
+
+        assert logging.getLogger("obsidian_mitre_attack").level == level
+
+
+def _capture_generate(monkeypatch) -> list[tuple[argparse.Namespace, dict[str, Any]]]:
+    """Replace note generation and return the list its arguments are added to."""
+    calls: list[tuple[argparse.Namespace, dict[str, Any]]] = []
+    monkeypatch.setattr(
+        "obsidian_mitre_attack._generate_notes",
+        lambda args, config: calls.append((args, config)),
+    )
+    return calls

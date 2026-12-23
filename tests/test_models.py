@@ -15,7 +15,14 @@ from obsidian_mitre_attack.models import (
     MITRESoftware,
     MITRETactic,
     MITRETechnique,
+    sanitize_name,
 )
+
+
+@pytest.mark.unit
+def test_sanitize_name():
+    """Test that characters not allowed in links and file names are replaced."""
+    assert sanitize_name("A/B: C") == "A／B; C"  # noqa: RUF001
 
 
 @pytest.mark.unit
@@ -26,10 +33,10 @@ class TestMITREObject:
         """Test basic object initialization."""
         obj = MITREObject(name="Test Object")
         assert obj.name == "Test Object"
-        assert obj._references == {}
-        assert obj._internal_id == ""
-        assert obj._domain == ""
-        assert obj._url == ""
+        assert obj.references == {}
+        assert obj.internal_id == ""
+        assert obj.domain == ""
+        assert obj.url == ""
 
     def test_forward_slash_replacement(self):
         """Test that forward slashes are replaced with full-width slashes."""
@@ -50,15 +57,6 @@ class TestMITREObject:
         assert "/" not in obj.name
         assert ":" not in obj.name
 
-    def test_name_property_setter(self):
-        """Test name property setter."""
-        obj = MITREObject(name="Test")
-        obj.name = "New/Name"
-        assert obj.name == "New／Name"  # noqa: RUF001
-
-        obj.name = "New:Name"
-        assert obj.name == "New;Name"
-
     def test_description_property(self):
         """Test description property getter and setter."""
         obj = MITREObject(name="Test")
@@ -74,20 +72,21 @@ class TestMITREObject:
     def test_references_property(self):
         """Test references property."""
         obj = MITREObject(name="Test")
-        ref = {"name": "Test/Reference", "url": "https://example.com"}
-        obj.references = ref
-        assert "Test／Reference" in obj._references  # noqa: RUF001
-        assert obj._references["Test／Reference"] == "https://example.com"  # noqa: RUF001
+        obj.add_reference(name="Test/Reference", url="https://example.com")
+        assert "Test／Reference" in obj.references  # noqa: RUF001
+        assert obj.references["Test／Reference"] == "https://example.com"  # noqa: RUF001
 
-        ref_colon = {"name": "Test:Reference", "url": "https://example.com"}
-        obj.references = ref_colon
-        assert "Test;Reference" in obj._references
+        obj.add_reference(name="Test:Reference", url="https://example.com")
+        assert "Test;Reference" in obj.references
 
-    def test_references_invalid_input(self):
-        """Test that references setter validates input."""
-        obj = MITREObject(name="Test")
-        with pytest.raises(ValueError, match="not supported"):
-            obj.references = {"invalid": "data"}
+    def test_lists_are_not_shared_between_objects(self):
+        """Test that each object gets its own collections."""
+        first = MITREObject(name="First")
+        first.add_reference(name="ref", url="https://example.com")
+        first.add_external_references([{"name": "ref", "url": "https://example.com"}])
+        second = MITREObject(name="Second")
+        assert second.references == {}
+        assert second.external_references == []
 
     def test_internal_id_property(self):
         """Test internal ID property."""
@@ -116,12 +115,12 @@ class TestMITRETactic:
         """Test tactic initialization."""
         tactic = MITRETactic(name="Initial Access")
         assert tactic.name == "Initial Access"
-        assert tactic._version == ""
-        assert tactic._created == ""
-        assert tactic._modified == ""
-        assert tactic._shortname == ""
-        assert tactic._external_references == []
-        assert tactic._techniques_used == []
+        assert tactic.version == ""
+        assert tactic.created == ""
+        assert tactic.modified == ""
+        assert tactic.shortname == ""
+        assert tactic.external_references == []
+        assert tactic.techniques_used == []
 
     def test_version_property(self):
         """Test version property."""
@@ -147,22 +146,22 @@ class TestMITRETactic:
         tactic.shortname = "initial-access"
         assert tactic.shortname == "initial-access"
 
-    def test_external_references_append(self):
-        """Test that external references are appended."""
+    def test_external_references_skip_duplicate_names(self):
+        """Test that external references are added once per name."""
         tactic = MITRETactic(name="Test")
         ref1 = {"name": "ref1", "url": "https://example.com/1"}
         ref2 = {"name": "ref2", "url": "https://example.com/2"}
-        tactic.external_references = ref1
-        tactic.external_references = ref2
-        assert len(tactic.external_references) == 2
+        tactic.add_external_references([ref1, ref1])
+        tactic.add_external_references([ref1, ref2])
+        assert tactic.external_references == [ref1, ref2]
 
     def test_techniques_used_append(self):
         """Test that techniques used are appended."""
         tactic = MITRETactic(name="Test")
         tech1 = {"id": "T001", "name": "Technique 1"}
         tech2 = {"id": "T002", "name": "Technique 2"}
-        tactic.techniques_used = tech1
-        tactic.techniques_used = tech2
+        tactic.add_technique_used(tech1)
+        tactic.add_technique_used(tech2)
         assert len(tactic.techniques_used) == 2
 
 
@@ -174,10 +173,9 @@ class TestMITRETechnique:
         """Test technique initialization."""
         technique = MITRETechnique(name="Phishing")
         assert technique.name == "Phishing"
-        assert technique._mitigations == []
-        assert technique._groups == []
-        assert technique._is_subtechnique is False
-        assert technique._subtechniques == []
+        assert technique.mitigations == []
+        assert technique.is_subtechnique is False
+        assert technique.subtechniques == []
 
     def test_is_subtechnique_property(self):
         """Test is_subtechnique property."""
@@ -208,22 +206,13 @@ class TestMITRETechnique:
         technique.main_id = "T1234"
         assert technique.main_id == "T1234"
 
-    def test_parent_name_slash_replacement(self):
-        """Test that parent name replaces forward slashes."""
-        technique = MITRETechnique(name="Test")
-        technique.parent_name = "Parent/Name"
-        assert technique.parent_name == "Parent／Name"  # noqa: RUF001
-
-        technique.parent_name = "Parent:Name"
-        assert technique.parent_name == "Parent;Name"
-
     def test_mitigations_append(self):
         """Test that mitigations are appended."""
         technique = MITRETechnique(name="Test")
         mit1 = {"id": "M001", "name": "Mitigation 1"}
         mit2 = {"id": "M002", "name": "Mitigation 2"}
-        technique.mitigations = mit1
-        technique.mitigations = mit2
+        technique.add_mitigation(mit1)
+        technique.add_mitigation(mit2)
         assert len(technique.mitigations) == 2
 
     def test_subtechniques_append(self):
@@ -231,8 +220,8 @@ class TestMITRETechnique:
         technique = MITRETechnique(name="Test")
         sub1 = {"id": "T1234.001", "name": "Sub 1"}
         sub2 = {"id": "T1234.002", "name": "Sub 2"}
-        technique.subtechniques = sub1
-        technique.subtechniques = sub2
+        technique.add_subtechnique(sub1)
+        technique.add_subtechnique(sub2)
         assert len(technique.subtechniques) == 2
 
 
@@ -244,15 +233,15 @@ class TestMITREMitigation:
         """Test mitigation initialization."""
         mitigation = MITREMitigation(name="User Training")
         assert mitigation.name == "User Training"
-        assert mitigation._mitigates == []
+        assert mitigation.mitigates == []
 
     def test_mitigates_append(self):
         """Test that mitigated techniques are appended."""
         mitigation = MITREMitigation(name="Test")
         tech1 = {"id": "T001", "name": "Technique 1"}
         tech2 = {"id": "T002", "name": "Technique 2"}
-        mitigation.mitigates = tech1
-        mitigation.mitigates = tech2
+        mitigation.add_mitigated_technique(tech1)
+        mitigation.add_mitigated_technique(tech2)
         assert len(mitigation.mitigates) == 2
 
 
@@ -264,9 +253,9 @@ class TestMITREGroup:
         """Test group initialization."""
         group = MITREGroup(name="APT28")
         assert group.name == "APT28"
-        assert group._aliases == []
-        assert group._software_used == []
-        assert group._techniques_used == []
+        assert group.aliases == []
+        assert group.software_used == []
+        assert group.techniques_used == []
 
     def test_aliases_property(self):
         """Test aliases property."""
@@ -280,8 +269,8 @@ class TestMITREGroup:
         group = MITREGroup(name="Test")
         soft1 = {"id": "S001", "name": "Software 1"}
         soft2 = {"id": "S002", "name": "Software 2"}
-        group.software_used = soft1
-        group.software_used = soft2
+        group.add_software_used(soft1)
+        group.add_software_used(soft2)
         assert len(group.software_used) == 2
 
 
@@ -293,22 +282,15 @@ class TestMITRESoftware:
         """Test software initialization."""
         software = MITRESoftware(name="Mimikatz")
         assert software.name == "Mimikatz"
-        assert software._platforms == []
-        assert software._groups_using == []
-        assert software._techniques_used == []
+        assert software.platforms == []
+        assert software.groups_using == []
+        assert software.techniques_used == []
 
     def test_type_property(self):
         """Test type property."""
         software = MITRESoftware(name="Test")
         software.type = "malware"
         assert software.type == "malware"
-
-    def test_platforms_append(self):
-        """Test that platforms are appended."""
-        software = MITRESoftware(name="Test")
-        software.platforms = "Windows"
-        software.platforms = "Linux"
-        assert len(software._platforms) == 2
 
 
 @pytest.mark.unit
@@ -319,10 +301,10 @@ class TestMITRECampaign:
         """Test campaign initialization."""
         campaign = MITRECampaign(name="Operation X")
         assert campaign.name == "Operation X"
-        assert campaign._aliases == []
-        assert campaign._groups == []
-        assert campaign._software_used == []
-        assert campaign._techniques_used == []
+        assert campaign.aliases == []
+        assert campaign.groups == []
+        assert campaign.software_used == []
+        assert campaign.techniques_used == []
 
     def test_first_seen_property(self):
         """Test first_seen property."""
@@ -345,24 +327,10 @@ class TestMITREAsset:
         """Test asset initialization."""
         asset = MITREAsset(name="Network")
         assert asset.name == "Network"
-        assert asset._related_assets == []
-        assert asset._techniques_used == []
-        assert asset._platforms == []
-        assert asset._sectors == []
-
-    def test_platforms_append(self):
-        """Test that platforms are appended."""
-        asset = MITREAsset(name="Test")
-        asset.platforms = "Windows"
-        asset.platforms = "Linux"
-        assert len(asset.platforms) == 2
-
-    def test_sectors_append(self):
-        """Test that sectors are appended."""
-        asset = MITREAsset(name="Test")
-        asset.sectors = "Financial"
-        asset.sectors = "Healthcare"
-        assert len(asset.sectors) == 2
+        assert asset.related_assets == []
+        assert asset.techniques_used == []
+        assert asset.platforms == []
+        assert asset.sectors == []
 
 
 @pytest.mark.unit
@@ -373,27 +341,17 @@ class TestMITREDataSource:
         """Test data source initialization."""
         data_source = MITREDataSource(name="Process Monitoring")
         assert data_source.name == "Process Monitoring"
-        assert data_source._techniques_used == []
-        assert data_source._data_components == []
-        assert data_source._platforms == []
+        assert data_source.data_components == []
+        assert data_source.platforms == []
 
     def test_data_components_append(self):
         """Test that data components are appended."""
         data_source = MITREDataSource(name="Test")
         comp1 = {"name": "Component 1"}
         comp2 = {"name": "Component 2"}
-        data_source.data_components = comp1
-        data_source.data_components = comp2
+        data_source.add_data_component(comp1)
+        data_source.add_data_component(comp2)
         assert len(data_source.data_components) == 2
-
-    def test_collection_layers_append(self):
-        """Test that collection layers are appended."""
-        data_source = MITREDataSource(name="Test")
-        layer1 = {"name": "Layer 1"}
-        layer2 = {"name": "Layer 2"}
-        data_source.collection_layers = layer1
-        data_source.collection_layers = layer2
-        assert len(data_source.collection_layers) == 2
 
 
 @pytest.mark.unit
@@ -404,6 +362,6 @@ class TestMITREDetectionStrategy:
         """Test that targeted assets are appended."""
         detection_strategy = MITREDetectionStrategy(name="Test")
         assert detection_strategy.assets == []
-        detection_strategy.assets = {"id": "A0001", "name": "Workstation"}
-        detection_strategy.assets = {"id": "A0003", "name": "PLC"}
+        detection_strategy.add_asset({"id": "A0001", "name": "Workstation"})
+        detection_strategy.add_asset({"id": "A0003", "name": "PLC"})
         assert len(detection_strategy.assets) == 2

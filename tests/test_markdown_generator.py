@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from stix2 import MemoryStore
 
 from obsidian_mitre_attack.markdown_generator import (
     MarkdownGenerator,
@@ -14,7 +15,12 @@ from obsidian_mitre_attack.markdown_generator import (
     fix_description,
     remove_references,
 )
-from obsidian_mitre_attack.models import MITREDetectionStrategy, MITRETactic
+from obsidian_mitre_attack.models import (
+    MITREAsset,
+    MITREDetectionStrategy,
+    MITRETactic,
+)
+from obsidian_mitre_attack.stix_parser import StixParser
 
 
 @pytest.mark.unit
@@ -379,15 +385,19 @@ class TestMarkdownGeneratorDetectionStrategies:
         detection_strategy.id = "DET0780"
         detection_strategy.url = "https://attack.mitre.org/detectionstrategies/DET0780"
         detection_strategy.domain = "ics-attack"
-        detection_strategy.techniques = {
-            "technique_id": "T0851",
-            "technique_name": "Rootkit",
-        }
-        detection_strategy.assets = {
-            "id": "A0003",
-            "name": "Programmable Logic Controller (PLC)",
-        }
-        detection_strategy.assets = {"id": "A0001", "name": "Workstation"}
+        detection_strategy.add_technique(
+            {
+                "technique_id": "T0851",
+                "technique_name": "Rootkit",
+            }
+        )
+        detection_strategy.add_asset(
+            {
+                "id": "A0003",
+                "name": "Programmable Logic Controller (PLC)",
+            }
+        )
+        detection_strategy.add_asset({"id": "A0001", "name": "Workstation"})
         stix_data = SimpleNamespace(
             tactics=[],
             techniques=[],
@@ -425,6 +435,40 @@ class TestMarkdownGeneratorDetectionStrategies:
 
 
 @pytest.mark.unit
+class TestAssetNotes:
+    """Test asset markdown generation."""
+
+    def test_related_asset_sectors(self, tmp_path: Path):
+        """Test that the sectors of related assets are listed."""
+        asset = MITREAsset(name="Jump Host", id="A0012", url="https://example.com")
+        asset.add_related_asset(
+            {
+                "name": "Intermediate System",
+                "sectors": ["Electric", "General"],
+                "description": "Access control.",
+            }
+        )
+        stix_data = StixParser(
+            repo_url="unused", version="0", stores={"ics-attack": MemoryStore()}
+        )
+        stix_data.assets = [asset]
+        generator = MarkdownGenerator(
+            output_dir=str(tmp_path),
+            stix_data=stix_data,
+            arguments=argparse.Namespace(tags=""),
+        )
+
+        generator.create_asset_notes()
+
+        content = (tmp_path / "Defenses" / "Assets" / "Jump Host.md").read_text(
+            encoding="utf-8"
+        )
+        assert (
+            "| Intermediate System | Electric, General | Access control. |" in content
+        )
+
+
+@pytest.mark.unit
 class TestTacticTechniqueTable:
     """Test the Techniques Used table in tactic notes."""
 
@@ -435,11 +479,13 @@ class TestTacticTechniqueTable:
         tactic.url = "https://attack.mitre.org/tactics/TA0002"
         tactic.domain = "enterprise-attack"
         tactic.description = "Tactic description."
-        tactic.techniques_used = {
-            "id": "T1059",
-            "name": "Command and Scripting Interpreter",
-            "description": description,
-        }
+        tactic.add_technique_used(
+            {
+                "id": "T1059",
+                "name": "Command and Scripting Interpreter",
+                "description": description,
+            }
+        )
         stix_data = SimpleNamespace(
             tactics=[tactic],
             techniques=[],

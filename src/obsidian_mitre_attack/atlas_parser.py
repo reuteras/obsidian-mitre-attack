@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import yaml
@@ -13,6 +14,8 @@ from .atlas_models import (
     ATLASTechnique,
 )
 from .fetch import fetch_text
+
+logger = logging.getLogger(__name__)
 
 # The ATLAS matrix's own id in the "relationships" section, used to look up
 # tactic ordering via "sequences" relationships.
@@ -29,13 +32,10 @@ class AtlasParser:
     Gets the ATLAS data (YAML) from the mitre-atlas/atlas-data GitHub repository.
     """
 
-    def __init__(
-        self, repo_url: str, version: str = "latest", verbose: bool = False
-    ) -> None:
+    def __init__(self, repo_url: str, version: str = "latest") -> None:
         """Initialize the AtlasParser object."""
         self.url: str = repo_url
         self.version: str = version
-        self.verbose: bool = verbose
 
         self.tactics: list[ATLASTactic] = []
         self.techniques: list[ATLASTechnique] = []
@@ -44,11 +44,6 @@ class AtlasParser:
 
         self.resolved_version: str = ""
         self.data: dict[str, Any] = {}
-
-    def verbose_log(self, message) -> None:
-        """Print a message if verbose mode is enabled."""
-        if self.verbose:
-            print(message, flush=True)
 
     def _resolve_source_url(self) -> str:
         """Resolve the requested version to a concrete, non-symlink YAML URL.
@@ -59,7 +54,7 @@ class AtlasParser:
         instead, which lists concrete paths per release.
         """
         manifest_url = f"{self.url}/dist/manifest.yaml"
-        self.verbose_log(message=f"Getting ATLAS manifest from {manifest_url}")
+        logger.debug("Getting ATLAS manifest from %s", manifest_url)
         text = fetch_text(manifest_url)
         manifest: list[dict[str, Any]] = yaml.safe_load(text)
 
@@ -92,12 +87,12 @@ class AtlasParser:
     def get_data(self) -> None:
         """Download and load the ATLAS YAML data."""
         source_url = self._resolve_source_url()
-        self.verbose_log(
-            message=f"Getting ATLAS data (release {self.resolved_version}) from {source_url}"
+        logger.debug(
+            "Getting ATLAS data (release %s) from %s", self.resolved_version, source_url
         )
         text = fetch_text(source_url)
         self.data = yaml.safe_load(text)
-        self.verbose_log(message="ATLAS data loaded successfully")
+        logger.debug("ATLAS data loaded successfully")
 
     def parse(self) -> None:
         """Parse tactics, techniques, mitigations, and case studies from ATLAS data."""
@@ -105,17 +100,17 @@ class AtlasParser:
             "relationships", {}
         )
 
-        self.verbose_log(message="Parsing ATLAS tactics")
+        logger.debug("Parsing ATLAS tactics")
         self._parse_tactics(relationships=relationships)
-        self.verbose_log(message="Parsing ATLAS techniques")
+        logger.debug("Parsing ATLAS techniques")
         self._parse_techniques(relationships=relationships)
-        self.verbose_log(message="Parsing ATLAS mitigations")
+        logger.debug("Parsing ATLAS mitigations")
         self._parse_mitigations(relationships=relationships)
-        self.verbose_log(message="Parsing ATLAS case studies")
+        logger.debug("Parsing ATLAS case studies")
         self._parse_case_studies(relationships=relationships)
-        self.verbose_log(message="Linking ATLAS tactics to techniques")
+        logger.debug("Linking ATLAS tactics to techniques")
         self._link_tactics_to_techniques()
-        self.verbose_log(message="ATLAS data parsed successfully")
+        logger.debug("ATLAS data parsed successfully")
 
     def _parse_tactics(
         self, relationships: dict[str, dict[str, list[dict[str, Any]]]]

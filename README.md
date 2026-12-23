@@ -216,13 +216,17 @@ When `embed_analytics_in_detection_strategies = true`:
 ## Command-Line Options
 
 ```bash
-usage: obsidian-mitre-attack [-h] [-o OUTPUT] [-t TAGS] [-v]
+usage: obsidian-mitre-attack [-h] [-o OUTPUT] [-t TAGS]
+                             [-v | --verbose | --no-verbose] [-u]
 
 options:
   -h, --help            show this help message and exit
   -o, --output OUTPUT   Output directory for generated notes
   -t, --tags TAGS       Tag prefix (e.g., 'mitre/' creates #mitre/technique tags)
-  -v, --verbose         Enable verbose logging
+  -v, --verbose, --no-verbose
+                        Print verbose output. Overrides the setting in config.toml.
+  -u, --update          Replace the generated ATT&CK notes and preserve user-owned
+                        frontmatter
 ```
 
 ## Project Structure

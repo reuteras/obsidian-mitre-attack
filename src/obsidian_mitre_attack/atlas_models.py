@@ -4,15 +4,15 @@ from __future__ import annotations
 
 from typing import Any
 
+from .models import sanitize_name
+
 
 class ATLASObject:
     """Base class for MITRE ATLAS objects (tactic, technique, mitigation, case study)."""
 
     def __init__(self, name: str) -> None:
         """Initialize the ATLASObject class."""
-        self._name: str = name.replace("/", "／").replace(  # noqa: RUF001
-            ":", ";"
-        )  # Name of the object
+        self._name: str = sanitize_name(name)  # Name of the object
         self._id: str = ""  # ATLAS ID, e.g. AML.T0000
         self._description: str = ""
         self._url: str = ""  # URL to the page on atlas.mitre.org
@@ -27,7 +27,7 @@ class ATLASObject:
     @name.setter
     def name(self, name: str) -> None:
         """Set the name of the object."""
-        self._name = name.replace("/", "／").replace(":", ";")  # noqa: RUF001
+        self._name = sanitize_name(name)
 
     @property
     def id(self) -> str:
@@ -179,7 +179,7 @@ class ATLASTechnique(ATLASObject):
     @tactic_name.setter
     def tactic_name(self, tactic_name: str) -> None:
         """Set the name of the tactic this technique achieves."""
-        self._tactic_name = tactic_name.replace("/", "／").replace(":", ";")  # noqa: RUF001
+        self._tactic_name = sanitize_name(tactic_name)
 
     @property
     def is_subtechnique(self) -> bool:
@@ -219,7 +219,7 @@ class ATLASTechnique(ATLASObject):
     @parent_name.setter
     def parent_name(self, parent_name: str) -> None:
         """Set the parent technique name."""
-        self._parent_name = parent_name.replace("/", "／").replace(":", ";")  # noqa: RUF001
+        self._parent_name = sanitize_name(parent_name)
 
     @property
     def subtechniques(self) -> list[dict[str, Any]]:

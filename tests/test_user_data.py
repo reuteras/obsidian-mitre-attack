@@ -40,7 +40,7 @@ def test_collect_legacy_notes(tmp_path: Path) -> None:
 
 
 class _Parser:
-    def __init__(self, *, repo_url: str, version: str, verbose: bool) -> None:
+    def __init__(self, *, repo_url: str, version: str) -> None:
         self.techniques: list[MITRETechnique] = []
         self.tactics: list[Never] = []
         self.mitigations: list[Never] = []
