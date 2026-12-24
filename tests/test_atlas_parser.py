@@ -69,6 +69,41 @@ class TestAtlasParserSourceResolution:
             parser._resolve_source_url()
 
 
+@pytest.mark.unit
+class TestAtlasCitations:
+    """Test converting ATLAS citations to footnotes."""
+
+    def test_citations_become_footnotes(self):
+        """Test labels, definitions and citations without a reference."""
+        parser = AtlasParser(repo_url="https://example.test/atlas")
+        references = [
+            {"id": "cve", "title": "A [new]\n title", "url": "https://example.test/a"}
+        ]
+
+        result = parser._convert_citations(
+            "Found.[[cve]] Unknown.[[7]]", "AML.T0008.005", references
+        )
+
+        assert result == "Found.[^AML-T0008-005-cve] Unknown.[7]"
+        assert parser.footnotes == {
+            "AML-T0008-005-cve": r"[A \[new\] title](https://example.test/a)"
+        }
+
+    def test_same_key_in_two_objects(self):
+        """Test that objects using the same key keep separate references."""
+        parser = AtlasParser(repo_url="https://example.test/atlas")
+        for name in ("a", "b"):
+            references = [
+                {"id": "cve", "title": name, "url": f"https://example.test/{name}"}
+            ]
+            parser._convert_citations("[[cve]]", f"AML.{name}", references)
+
+        assert parser.footnotes == {
+            "AML-a-cve": "[a](https://example.test/a)",
+            "AML-b-cve": "[b](https://example.test/b)",
+        }
+
+
 @pytest.mark.integration
 @pytest.mark.slow
 class TestAtlasParserParsing:

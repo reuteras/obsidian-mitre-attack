@@ -56,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Citations in ATLAS notes are footnotes instead of links to missing notes.
 - The References column for software in group notes shows how the group's use of
   the software is sourced, not a description of one of its techniques.
 - Software notes have a tag for every platform, not only the first.
