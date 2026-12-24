@@ -305,6 +305,10 @@ This project uses:
   ATT&CK or ATLAS version is published, without a cooldown. `renovate.json`
   limits it to the versions in `default-config.toml`; Dependabot handles all
   other dependencies.
+  The **Renovate** workflow runs it every day, or when you select **Run
+  workflow**. It needs a GitHub App installed on the repository, the variable
+  `RENOVATE_APP_CLIENT_ID` and, in an environment named `renovate`, the secret
+  `RENOVATE_APP_PRIVATE_KEY`.
 - To publish a release, open the **Release** workflow under Actions and select
   **Run workflow** on `main`. It creates the next tag, such as
   `v20.1_2026-11-29_01`, from the ATT&CK version, the UTC date and a counter.

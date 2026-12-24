@@ -1,0 +1,49 @@
+---
+# Opens PRs for new ATT&CK and ATLAS versions; see renovate.json.
+name: Renovate
+
+"on":
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: renovate
+
+jobs:
+  renovate:
+    runs-on: ubuntu-latest
+    # RENOVATE_APP_PRIVATE_KEY lives in the `renovate` environment, which only
+    # main may use.
+    environment: renovate
+    steps:
+      # Short-lived token from the GitHub App, for this repository only. PRs
+      # opened with the built-in GITHUB_TOKEN would not start the tests.
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-statuses: write
+          permission-issues: write
+          permission-checks: read
+
+      # Commit as the app's bot user instead of Mend's default author
+      - id: git-author
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: |
+          user_id=$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)
+          echo "author=${APP_SLUG}[bot] <${user_id}+${APP_SLUG}[bot]@users.noreply.github.com>" >> "$GITHUB_OUTPUT"
+
+      - uses: renovatebot/github-action@cd01a7e29b5091242878d716318b19d554f7ee30 # v48.0.3
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_GIT_AUTHOR: ${{ steps.git-author.outputs.author }}
+        with:
+          token: ${{ steps.app-token.outputs.token }}
