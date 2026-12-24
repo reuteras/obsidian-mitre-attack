@@ -15,11 +15,12 @@ if TYPE_CHECKING:
     from .atlas_parser import AtlasParser
 
 # Matches inline markdown links to other ATLAS objects, e.g.
-# "[Create Proxy AI Model](/techniques/AML.T0005)". These are the only
-# relative-link prefixes actually used in the ATLAS data (verified against the
-# 2026.09 release).
+# "[Create Proxy AI Model](/techniques/AML.T0005)". Some have a space before the
+# path. These are all sections of atlas.mitre.org that have a page per object.
+# There are no notes for entities and software.
 ATLAS_LINK_PATTERN = re.compile(
-    r"\[([^\]]*?)\]\(/(techniques|tactics|mitigations)/([^\)]+?)\)"
+    r"\[([^\]]*?)\]\(\s*/"
+    r"(techniques|tactics|mitigations|studies|entities|software)/([^\)\s]+)\s*\)"
 )
 
 FOOTNOTE_PATTERN = re.compile(r"\[\^([^\]]+)\]")
@@ -65,7 +66,12 @@ class AtlasMarkdownGenerator:
         self.footnotes = atlas_data.footnotes
         self.notes = {
             obj.id: f"{obj.name} - {obj.id}"
-            for objects in (self.tactics, self.techniques, self.mitigations)
+            for objects in (
+                self.tactics,
+                self.techniques,
+                self.mitigations,
+                self.case_studies,
+            )
             for obj in objects
         }
         self.tags_prefix = arguments.tags
