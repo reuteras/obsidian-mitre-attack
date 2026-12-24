@@ -212,6 +212,69 @@ def atlas_markdown_generator(
 
 
 @pytest.fixture
+def atlas_entity_data() -> dict[str, Any]:
+    """Provide made-up ATLAS data with entities and software.
+
+    The cached ATLAS release is from before these were added.
+    """
+    reference = {"id": "report", "title": "Report", "url": "https://example.com/r"}
+    return {
+        "techniques": {"AML.T0001": {"name": "Scan/Probe", "description": "Scan."}},
+        "case-studies": {
+            "AML.CS0001": {"name": "Incident", "description": "It happened."}
+        },
+        "entities": {
+            "AML.E0001": {
+                "name": "Example Group",
+                "description": "[Example Group](/entities/AML.E0001) is a group.",
+                "entity-type": "Activity Cluster",
+                "associated-entities": [
+                    {"name": "Other: Name", "description": "Same group.[[report]]"},
+                    {"name": "Cited", "description": "[[report]]"},
+                    {"name": "Plain"},
+                ],
+                "attack-reference": {
+                    "id": "G0001",
+                    "url": "https://attack.mitre.org/groups/G0001/",
+                },
+                "references": [reference],
+            }
+        },
+        "software": {
+            "AML.S0001": {
+                "name": "Example Tool",
+                "description": "A tool.",
+                "software-type": "Tool",
+                "software-categories": ["program", "library"],
+                "aliases": ["ET"],
+            }
+        },
+        "relationships": {
+            "AML.CS0001": {
+                "attributed-to": [
+                    {"target": "AML.E0001", "activity-purpose": "Security Evaluation"}
+                ],
+                "reported-by": [{"target": "AML.E0001"}],
+                "uses": [{"target": "AML.S0001"}],
+            },
+            "AML.E0001": {
+                "uses": [
+                    {
+                        "target": "AML.S0001",
+                        "description": "Used [it](/software/AML.S0001) a|b.[[report]]",
+                    },
+                    {"target": "AML.T0001", "description": "Scanned."},
+                    {"target": "AML.T9999", "description": "Unknown target."},
+                ]
+            },
+            "AML.S0001": {
+                "implements": [{"target": "AML.T0001", "description": "Scans."}]
+            },
+        },
+    }
+
+
+@pytest.fixture
 def temp_output_dir(tmp_path: Path) -> Path:
     """Provide a temporary output directory for markdown files."""
     output_dir = tmp_path / "output"

@@ -12,12 +12,12 @@ from .models import sanitize_name
 if TYPE_CHECKING:
     import argparse
 
+    from .atlas_models import ATLASObject
     from .atlas_parser import AtlasParser
 
 # Matches inline markdown links to other ATLAS objects, e.g.
 # "[Create Proxy AI Model](/techniques/AML.T0005)". Some have a space before the
 # path. These are all sections of atlas.mitre.org that have a page per object.
-# There are no notes for entities and software.
 ATLAS_LINK_PATTERN = re.compile(
     r"\[([^\]]*?)\]\(\s*/"
     r"(techniques|tactics|mitigations|studies|entities|software)/([^\)\s]+)\s*\)"
@@ -63,6 +63,8 @@ class AtlasMarkdownGenerator:
         self.techniques = atlas_data.techniques
         self.mitigations = atlas_data.mitigations
         self.case_studies = atlas_data.case_studies
+        self.entities = atlas_data.entities
+        self.software = atlas_data.software
         self.footnotes = atlas_data.footnotes
         self.notes = {
             obj.id: f"{obj.name} - {obj.id}"
@@ -71,6 +73,8 @@ class AtlasMarkdownGenerator:
                 self.techniques,
                 self.mitigations,
                 self.case_studies,
+                self.entities,
+                self.software,
             )
             for obj in objects
         }
@@ -90,6 +94,39 @@ class AtlasMarkdownGenerator:
         if definitions:
             content += "\n" + "".join(definitions)
         path.write_text(content, encoding="utf-8")
+
+    @staticmethod
+    def _related_table(obj: ATLASObject, section: str, heading: str) -> list[str]:
+        """Return a table of related objects, with only the columns that are used."""
+        items = sorted(obj.related[section], key=lambda item: item["id"])
+        if not items:
+            return []
+        columns = [
+            column
+            for column in ("role", "purpose", "description")
+            if any(item[column] for item in items)
+        ]
+        titles = ["ID", "Name", *(column.capitalize() for column in columns)]
+        lines = [
+            "",
+            "",
+            f"### {heading}",
+            "",
+            f"| {' | '.join(titles)} |",
+            f"| {' | '.join('---' for _ in titles)} |",
+        ]
+        for item in items:
+            note = f"{item['name']} - {item['id']}"
+            cells = [
+                f"[[{note} \\| {item['id']}]]",
+                f"[[{note} \\| {item['name']}]]",
+                *(
+                    item[column].strip().replace("|", "\\|").replace("\n", "<br />")
+                    for column in columns
+                ),
+            ]
+            lines.append(f"| {' | '.join(cells)} |")
+        return lines
 
     def create_tactic_notes(self) -> None:
         """Function to create markdown notes for ATLAS tactics."""
@@ -235,6 +272,9 @@ class AtlasMarkdownGenerator:
                         f"| [[{case_study['name']} - {case_study['id']} \\| {case_study['id']}]] | [[{case_study['name']} - {case_study['id']} \\| {case_study['name']}]] | {description} |"
                     )
 
+            lines.extend(self._related_table(technique, "entities", "Entities"))
+            lines.extend(self._related_table(technique, "software", "Software"))
+
             self._write_note(technique_file, lines, technique.url)
 
     def create_mitigation_notes(self) -> None:
@@ -363,6 +403,9 @@ class AtlasMarkdownGenerator:
                         f"| {step['step_id']} | {tactic_cell} | {technique_cell} | {description} |"
                     )
 
+            lines.extend(self._related_table(case_study, "entities", "Entities"))
+            lines.extend(self._related_table(case_study, "software", "Software"))
+
             if case_study.references:
                 lines.extend(["", "", "### References", ""])
                 for reference in case_study.references:
@@ -372,3 +415,106 @@ class AtlasMarkdownGenerator:
                         lines.append(f"- [{title}]({url})")
 
             self._write_note(case_study_file, lines, case_study.url)
+
+    def _header(self, obj: ATLASObject, tag: str, aliases: list[str]) -> list[str]:
+        """Return the frontmatter, heading and description of a note."""
+        names = [
+            obj.id,
+            obj.name,
+            f"{obj.name} ({obj.id})",
+            f"{obj.id} ({obj.name})",
+            *aliases,
+        ]
+        return [
+            "---\naliases:",
+            *(f"  - {name}" for name in dict.fromkeys(names)),
+            "url: ATLAS_URL",
+            "tags:",
+            f"  - {self.tags_prefix}atlas",
+            f"  - {self.tags_prefix}{tag}",
+            "---",
+            "",
+            f"## {obj.name}",
+            "",
+            obj.description,
+            "",
+            "> [!info]",
+            f"> ID: {obj.id}",
+        ]
+
+    @staticmethod
+    def _info_end(obj: ATLASObject, attack_reference: dict[str, str]) -> list[str]:
+        """Return the last lines of the info callout."""
+        lines = []
+        if attack_reference:
+            lines.append(
+                f"> ATT&CK: [{attack_reference['id']}]({attack_reference['url']})"
+            )
+        return [
+            *lines,
+            f"> Created: {obj.created}",
+            f"> Last Modified: {obj.modified}",
+        ]
+
+    def create_entity_notes(self) -> None:
+        """Function to create markdown notes for ATLAS entities."""
+        entities_dir = Path(self.output_dir, "Entities")
+        if self.entities:
+            entities_dir.mkdir(parents=True, exist_ok=True)
+
+        for entity in self.entities:
+            associated_names = [
+                sanitize_name(associated["name"])
+                for associated in entity.associated_entities
+            ]
+            lines = self._header(entity, "atlas_entity", associated_names)
+            if entity.type:
+                lines.append(f"> Type: {entity.type}")
+            lines.extend(self._info_end(entity, entity.attack_reference))
+
+            if entity.associated_entities:
+                lines.extend(["", "", "### Associated Entities", ""])
+                for associated in entity.associated_entities:
+                    description = associated["description"]
+                    # Some only have a citation, which belongs to the name
+                    separator = "" if description.startswith("[^") else ": "
+                    lines.append(
+                        f"- {associated['name']}{separator if description else ''}{description}"
+                    )
+
+            lines.extend(self._related_table(entity, "case-studies", "Case Studies"))
+            lines.extend(self._related_table(entity, "software", "Software Used"))
+            lines.extend(self._related_table(entity, "techniques", "Techniques Used"))
+            self._write_note(
+                Path(entities_dir, f"{entity.name} - {entity.id}.md"), lines, entity.url
+            )
+
+    def create_software_notes(self) -> None:
+        """Function to create markdown notes for ATLAS software."""
+        software_dir = Path(self.output_dir, "Software")
+        if self.software:
+            software_dir.mkdir(parents=True, exist_ok=True)
+
+        for software in self.software:
+            aliases = [sanitize_name(alias) for alias in software.aliases]
+            lines = self._header(software, "atlas_software", aliases)
+            if software.type:
+                lines.append(f"> Type: {software.type}")
+            if software.categories:
+                lines.append(f"> Categories: {', '.join(software.categories)}")
+            if software.aliases:
+                lines.append(f"> Aliases: {', '.join(software.aliases)}")
+            lines.extend(self._info_end(software, software.attack_reference))
+
+            lines.extend(
+                self._related_table(software, "techniques", "Techniques Implemented")
+            )
+            lines.extend(self._related_table(software, "entities", "Used by Entities"))
+            lines.extend(
+                self._related_table(software, "case-studies", "Used in Case Studies")
+            )
+            self._write_note(
+                Path(software_dir, f"{software.name} - {software.id}.md"),
+                lines,
+                software.url,
+            )

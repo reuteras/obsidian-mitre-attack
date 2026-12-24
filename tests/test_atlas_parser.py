@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 import yaml
 
 from obsidian_mitre_attack.atlas_models import (
     ATLASCaseStudy,
     ATLASMitigation,
+    ATLASObject,
     ATLASTactic,
     ATLASTechnique,
 )
@@ -102,6 +105,45 @@ class TestAtlasCitations:
             "AML-a-cve": "[a](https://example.test/a)",
             "AML-b-cve": "[b](https://example.test/b)",
         }
+
+
+@pytest.mark.unit
+def test_entities_and_software(atlas_entity_data: dict[str, Any]):
+    """Test that relationships are available from both sides."""
+    parser = AtlasParser(repo_url="https://example.test/atlas")
+    parser.data = atlas_entity_data
+    parser.parse()
+
+    entity, software = parser.entities[0], parser.software[0]
+    technique, case_study = parser.techniques[0], parser.case_studies[0]
+    assert entity.type == "Activity Cluster"
+    assert entity.url == "https://atlas.mitre.org/entities/AML.E0001"
+    assert software.categories == ["program", "library"]
+
+    def related(obj: ATLASObject) -> dict[str, list[str]]:
+        return {
+            section: [item["id"] for item in items]
+            for section, items in obj.related.items()
+        }
+
+    assert related(entity) == {
+        "software": ["AML.S0001"],
+        "techniques": ["AML.T0001"],
+        "case-studies": ["AML.CS0001", "AML.CS0001"],
+    }
+    assert related(software) == {
+        "techniques": ["AML.T0001"],
+        "entities": ["AML.E0001"],
+        "case-studies": ["AML.CS0001"],
+    }
+    assert related(technique) == {
+        "entities": ["AML.E0001"],
+        "software": ["AML.S0001"],
+    }
+    assert [item["role"] for item in case_study.related["entities"]] == [
+        "Attributed to",
+        "Reported by",
+    ]
 
 
 @pytest.mark.integration

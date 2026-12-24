@@ -4,18 +4,24 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
 from .atlas_models import (
     ATLASCaseStudy,
+    ATLASEntity,
     ATLASMitigation,
+    ATLASObject,
+    ATLASSoftware,
     ATLASTactic,
     ATLASTechnique,
 )
 from .fetch import fetch_text
 from .models import sanitize_name
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +32,15 @@ ATLAS_CITATION_PATTERN = re.compile(r"\[\[([\w.-]+)\]\]")
 # The ATLAS matrix's own id in the "relationships" section, used to look up
 # tactic ordering via "sequences" relationships.
 ATLAS_MATRIX_ID = "ATLAS-matrix"
+
+# Relationships of entities and software, with the role of the target if the type
+# of the target doesn't say it all.
+ATLAS_RELATED_ROLES = {
+    "uses": "",
+    "implements": "",
+    "attributed-to": "Attributed to",
+    "reported-by": "Reported by",
+}
 
 # format-version used by this parser. The manifest.yaml lists one or more
 # formats per release; we always pick this one.
@@ -47,6 +62,8 @@ class AtlasParser:
         self.techniques: list[ATLASTechnique] = []
         self.mitigations: list[ATLASMitigation] = []
         self.case_studies: list[ATLASCaseStudy] = []
+        self.entities: list[ATLASEntity] = []
+        self.software: list[ATLASSoftware] = []
         # Footnote label -> definition, for citations in descriptions
         self.footnotes: dict[str, str] = {}
 
@@ -103,7 +120,7 @@ class AtlasParser:
         logger.debug("ATLAS data loaded successfully")
 
     def parse(self) -> None:
-        """Parse tactics, techniques, mitigations, and case studies from ATLAS data."""
+        """Parse all types of objects and their relationships from ATLAS data."""
         relationships: dict[str, dict[str, list[dict[str, Any]]]] = self.data.get(
             "relationships", {}
         )
@@ -116,6 +133,10 @@ class AtlasParser:
         self._parse_mitigations(relationships=relationships)
         logger.debug("Parsing ATLAS case studies")
         self._parse_case_studies(relationships=relationships)
+        logger.debug("Parsing ATLAS entities and software")
+        self._parse_entities()
+        self._parse_software()
+        self._link_entities_and_software(relationships=relationships)
         logger.debug("Linking ATLAS tactics to techniques")
         self._link_tactics_to_techniques()
         logger.debug("ATLAS data parsed successfully")
@@ -355,6 +376,79 @@ class AtlasParser:
                     }
 
             self.case_studies.append(case_study_obj)
+
+    def _set_common_fields(
+        self, obj: ATLASObject, object_id: str, data: dict[str, Any]
+    ) -> None:
+        """Set the fields that entities and software share."""
+        obj.id = object_id
+        obj.description = self._convert_citations(
+            data.get("description", ""), object_id, data.get("references", [])
+        )
+        obj.created = data.get("created-date", "")
+        obj.modified = data.get("modified-date", "")
+        obj.url = f"https://atlas.mitre.org/{obj.section}/{object_id}"
+
+    def _parse_entities(self) -> None:
+        """Parse entities. ATLAS releases before 2026.10 have none."""
+        for entity_id, entity in self.data.get("entities", {}).items():
+            entity_obj = ATLASEntity(name=entity["name"])
+            self._set_common_fields(entity_obj, entity_id, entity)
+            entity_obj.type = entity.get("entity-type", "")
+            entity_obj.attack_reference = entity.get("attack-reference", {})
+            entity_obj.associated_entities = [
+                {
+                    "name": associated["name"],
+                    "description": self._convert_citations(
+                        associated.get("description", ""),
+                        entity_id,
+                        entity.get("references", []),
+                    ),
+                }
+                for associated in entity.get("associated-entities", [])
+            ]
+            self.entities.append(entity_obj)
+
+    def _parse_software(self) -> None:
+        """Parse software. ATLAS releases before 2026.10 have none."""
+        for software_id, software in self.data.get("software", {}).items():
+            software_obj = ATLASSoftware(name=software["name"])
+            self._set_common_fields(software_obj, software_id, software)
+            software_obj.type = software.get("software-type", "")
+            software_obj.categories = software.get("software-categories", [])
+            software_obj.aliases = software.get("aliases", [])
+            software_obj.attack_reference = software.get("attack-reference", {})
+            self.software.append(software_obj)
+
+    def _link_entities_and_software(
+        self, relationships: dict[str, dict[str, list[dict[str, Any]]]]
+    ) -> None:
+        """Link entities and software to each other, techniques and case studies."""
+        groups: tuple[Sequence[ATLASObject], ...] = (
+            self.techniques,
+            self.case_studies,
+            self.entities,
+            self.software,
+        )
+        objects = {obj.id: obj for group in groups for obj in group}
+        for source_id, source in objects.items():
+            references = self.data[source.section][source_id].get("references", [])
+            for relationship_type, role in ATLAS_RELATED_ROLES.items():
+                for item in relationships.get(source_id, {}).get(relationship_type, []):
+                    target = objects.get(item["target"])
+                    if target is None:
+                        continue
+                    details = {
+                        "role": role,
+                        "purpose": item.get("activity-purpose", ""),
+                        "description": self._convert_citations(
+                            item.get("description", ""), source_id, references
+                        ),
+                    }
+                    for obj, other in ((source, target), (target, source)):
+                        obj.related[other.section].append(
+                            {"id": other.id, "name": other.name, **details}
+                        )
 
     def _link_tactics_to_techniques(self) -> None:
         """Populate each tactic's techniques_used list from parsed techniques."""
