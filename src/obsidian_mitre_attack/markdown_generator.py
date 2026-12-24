@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO
 
@@ -27,6 +28,7 @@ MITRE_LINK_PATTERN = re.compile(
     r"\[([^\]]*?)\]\(https://attack.mitre.org/[^/]+/([^\)]+?)\)"
 )
 REFERENCE_PATTERN = re.compile(r"\[\^[^\]]+?\]")
+FOOTNOTE_DEFINITION_PATTERN = re.compile(r"^\[\^([^\]\n]+)\]:", re.M)
 
 # Maximum description length for table readability
 MAX_TABLE_DESCRIPTION_LENGTH = 200
@@ -44,10 +46,37 @@ def fix_description(description_str: str) -> str:
     return description
 
 
-def convert_to_local_links(text: str) -> str:
-    """Function to convert to local links."""
+def wikilink(match: re.Match[str], note: str, text: str) -> str:
+    """Return a link to a note that replaces a Markdown link and keeps its text."""
+    line_start = match.string.rfind("\n", 0, match.start()) + 1
+    in_table = match.string[line_start : match.start()].lstrip("> ").startswith("|")
+    separator = "\\|" if in_table else "|"
+    return f"[[{note}{separator}{text}]]"
+
+
+def convert_to_local_links(text: str, notes: dict[str, str] | None = None) -> str:
+    """Convert links to attack.mitre.org to links to notes.
+
+    Args:
+        text: Text to convert.
+        notes: Link target of the note for each ATT&CK ID. Without it, the
+            target is guessed from the link.
+    """
 
     def match_link(match: re.Match[str]) -> str:
+        link = guess_link(match)
+        if not notes:
+            return link
+        note = notes.get(match.group(2).strip("/").replace("/", "."))
+        if note:
+            return link if link == f"[[{note}]]" else wikilink(match, note, match[1])
+        # Not in the collection, so keep the link to MITRE unless another
+        # object has the name, such as malware that is listed in two domains
+        name = link[2:-2].lower()
+        known = any(note.lower() == name for note in notes.values())
+        return link if known else match.group(0)
+
+    def guess_link(match: re.Match[str]) -> str:
         if match.group(2)[0] == "T" or match.group(2)[0] == "M":
             return (
                 "[["
@@ -103,8 +132,59 @@ class MarkdownGenerator:
         self.tags_prefix = arguments.tags
         self.config = config or {}
         self.user_data = user_data or {}
+        self.references = stix_data.references
+        self.unknown_citations = stix_data.unknown_citations
+        self.notes = self._link_targets(stix_data.replacements)
+
+    def _link_targets(self, replacements: dict[str, str]) -> dict[str, str]:
+        """Return the link target of the note for each ATT&CK ID."""
+        notes = {
+            obj.id: f"{obj.name} - {obj.id}"
+            for objects in (self.tactics, self.techniques, self.mitigations)
+            for obj in objects
+        }
+        for objects in (self.assets, self.data_sources):
+            notes.update({obj.id: obj.name for obj in objects})
+        cti = [
+            (folder, obj)
+            for folder, objects in (
+                ("Groups", self.groups),
+                ("Software", self.software),
+                ("Campaigns", self.campaigns),
+            )
+            for obj in objects
+        ]
+        # Groups, software and campaigns can share a name, so add the folder
+        # An object in several domains is listed once per domain
+        count = Counter(name for _, name in {(f, obj.name.lower()) for f, obj in cti})
+        for folder, obj in cti:
+            shared = count[obj.name.lower()] > 1
+            notes[obj.id] = f"{folder}/{obj.name}" if shared else obj.name
+        for old_id, new_id in replacements.items():
+            if new_id in notes:
+                notes.setdefault(old_id, notes[new_id])
+        return notes
+
+    def _define_footnotes(self, content: str) -> str:
+        """Define citations missing from the references of the object itself."""
+        defined = set(FOOTNOTE_DEFINITION_PATTERN.findall(content))
+        cited = dict.fromkeys(
+            match.group(0)[2:-1] for match in REFERENCE_PATTERN.finditer(content)
+        )
+        definitions = []
+        for name in cited:
+            if name in defined:
+                continue
+            if name in self.references:
+                definitions.append(f"[^{name}]: {self.references[name]}\n")
+            elif name in self.unknown_citations:
+                content = content.replace(f"[^{name}]", "")
+        if definitions:
+            content = content.rstrip("\n") + "\n\n" + "".join(definitions)
+        return content
 
     def _write_note(self, fd: TextIO, content: str, attack_id: str) -> None:
+        content = self._define_footnotes(content)
         fd.write(add_user_fields(content, self.user_data.get(attack_id, {})))
         if not content.endswith("\n"):
             fd.write("\n")
@@ -179,7 +259,7 @@ class MarkdownGenerator:
                             )
 
                     content = "\n".join(lines)
-                    content = convert_to_local_links(text=content)
+                    content = convert_to_local_links(text=content, notes=self.notes)
                     content = content.replace("MITRE_URL", tactic.url)
                     self._write_note(fd, content, tactic.id)
 
@@ -330,8 +410,10 @@ class MarkdownGenerator:
                     description_str=example["description"]
                 )
                 description = description.replace("\n", "<br />")
+                name = sanitize_name(example["name"])
+                note = self.notes.get(example["id"], name)
                 lines.append(
-                    f"| [[{sanitize_name(example['name'])} \\| {example['id']}]] | [[{sanitize_name(example['name'])} \\| {sanitize_name(example['name'])}]] | {description} |"
+                    f"| [[{note} \\| {example['id']}]] | [[{note} \\| {name}]] | {description} |"
                 )
             return content + "\n".join(lines)
         return content
@@ -504,7 +586,7 @@ class MarkdownGenerator:
                 content = self.create_technique_notes_detection(
                     content=content, technique=technique
                 )
-                content = convert_to_local_links(text=content)
+                content = convert_to_local_links(text=content, notes=self.notes)
 
                 # References - only include footnotes that are actually cited in the content
                 ref_lines = ["", "", "### References", ""]
@@ -611,7 +693,7 @@ class MarkdownGenerator:
                             )
 
                     content = "\n".join(lines)
-                    content = convert_to_local_links(text=content)
+                    content = convert_to_local_links(text=content, notes=self.notes)
 
                     # References - only include footnotes that are actually cited in the content
                     ref_lines = ["", "", "### References", ""]
@@ -751,12 +833,13 @@ class MarkdownGenerator:
                         description_str=software["description"]
                     )
                     description = description.replace("\n", "<br />")
+                    note = self.notes.get(software["id"], software["name"])
                     lines.append(
-                        f"| [[{software['name']} \\| {software['id']}]] | [[{software['name']} \\| {software['name']}]] | {description} | {software['software_techniques']} |"
+                        f"| [[{note} \\| {software['id']}]] | [[{note} \\| {software['name']}]] | {description} | {software['software_techniques']} |"
                     )
 
             content = "\n".join(lines)
-            content = convert_to_local_links(text=content)
+            content = convert_to_local_links(text=content, notes=self.notes)
 
             # References - only include footnotes that are actually cited in the content
             ref_lines = ["", "", "### References", ""]
@@ -890,8 +973,9 @@ class MarkdownGenerator:
             for group in sorted(software.groups_using, key=lambda x: x["group_id"]):
                 description = fix_description(description_str=group["description"])
                 description = description.replace("\n", "<br />")
+                note = self.notes.get(group["group_id"], group["group_name"])
                 lines.append(
-                    f"| [[{group['group_name']} \\| {group['group_id']}]] | {group['group_name']} | {description} |"
+                    f"| [[{note} \\| {group['group_id']}]] | {group['group_name']} | {description} |"
                 )
 
         return content + "\n".join(lines)
@@ -921,9 +1005,12 @@ class MarkdownGenerator:
                         description_str=campaign["description"]
                     )
                     description = description.replace("\n", "<br />")
-                    content += f"| [[{campaign['campaign_name']} \\| {campaign['campaign_id']}]] | {campaign['campaign_name']} | {description} |\n"
+                    note = self.notes.get(
+                        campaign["campaign_id"], campaign["campaign_name"]
+                    )
+                    content += f"| [[{note} \\| {campaign['campaign_id']}]] | {campaign['campaign_name']} | {description} |\n"
 
-            content = convert_to_local_links(text=content)
+            content = convert_to_local_links(text=content, notes=self.notes)
 
             # References - only include footnotes that are actually cited in the content
             content += "\n\n### References\n\n"
@@ -1010,8 +1097,9 @@ class MarkdownGenerator:
                             description_str=group["description"]
                         )
                         description = description.replace("\n", "<br />")
+                        note = self.notes.get(group["group"].id, group["group"].name)
                         lines.append(
-                            f"| [[{group['group'].name} \\| {group['group'].id}]] | {group['group'].name} | {description} |"
+                            f"| [[{note} \\| {group['group'].id}]] | {group['group'].name} | {description} |"
                         )
 
                 # Techniques used by campaign
@@ -1071,14 +1159,15 @@ class MarkdownGenerator:
                         for ref in software["software"].get("external_references", []):
                             if ref["source_name"] == "mitre-attack":
                                 external_id = ref["external_id"]
+                        note = self.notes.get(external_id, software["software"].name)
                         lines.append(
-                            f"| [[{software['software'].name} \\| {external_id}]] | {software['software'].name} | {description} |"
+                            f"| [[{note} \\| {external_id}]] | {software['software'].name} | {description} |"
                         )
 
                 content = self.create_campaign_notes_header(
                     campaign=campaign
                 ) + "\n".join(lines)
-                content = convert_to_local_links(text=content)
+                content = convert_to_local_links(text=content, notes=self.notes)
 
                 # References - only include footnotes that are actually cited in the content
                 ref_lines = ["", "", "### References", ""]
@@ -1212,7 +1301,7 @@ class MarkdownGenerator:
                         )
 
                 content = self.create_tool_notes_header(asset=asset) + "\n".join(lines)
-                content = convert_to_local_links(text=content)
+                content = convert_to_local_links(text=content, notes=self.notes)
 
                 # References - only include footnotes that are actually cited in the content
                 if asset.external_references and len(asset.external_references) > 0:
@@ -1365,7 +1454,7 @@ class MarkdownGenerator:
                         )
 
                 content = "\n".join(lines)
-                content = convert_to_local_links(text=content)
+                content = convert_to_local_links(text=content, notes=self.notes)
                 content = self._append_reference_footnotes(
                     content, data_source.external_references
                 )
@@ -1448,9 +1537,9 @@ class MarkdownGenerator:
                 )
 
                 if data_component.data_source_name:
-                    if data_component.data_source_id:
+                    if data_component.data_source_id in self.notes:
                         lines.append(
-                            f"> Data Source: [[{data_component.data_source_name} ({data_component.data_source_id})]] ({data_component.data_source_id})"
+                            f"> Data Source: [[{self.notes[data_component.data_source_id]}]] ({data_component.data_source_id})"
                         )
                     else:
                         lines.append(
@@ -1488,7 +1577,7 @@ class MarkdownGenerator:
                         )
 
                 content = "\n".join(lines)
-                content = convert_to_local_links(text=content)
+                content = convert_to_local_links(text=content, notes=self.notes)
                 content = self._append_reference_footnotes(
                     content, data_component.external_references
                 )
@@ -1570,8 +1659,9 @@ class MarkdownGenerator:
                 lines.append(f"| {field} | {description} |")
 
         content = "\n".join(lines)
-        content = convert_to_local_links(text=content)
-        return content
+        content = convert_to_local_links(text=content, notes=self.notes)
+        # Each tab is rendered on its own, so it needs its own footnotes
+        return self._define_footnotes(content)
 
     def create_detection_strategy_notes(self) -> None:  # noqa: PLR0912
         """Function to create markdown notes for detection strategies in Defense folder."""
@@ -1731,7 +1821,7 @@ class MarkdownGenerator:
                                     break
 
                 content = "\n".join(lines)
-                content = convert_to_local_links(text=content)
+                content = convert_to_local_links(text=content, notes=self.notes)
                 content = content.replace("MITRE_URL", detection_strategy.url)
 
                 self._write_note(fd, content, detection_strategy.id)
@@ -1827,6 +1917,7 @@ class MarkdownGenerator:
                     if analytic.description
                     else ""
                 )
+                description = remove_references(description)
                 description = description.replace("\n", " ").strip()
                 # Limit description length for table readability
                 if len(description) > MAX_TABLE_DESCRIPTION_LENGTH:
@@ -1839,7 +1930,7 @@ class MarkdownGenerator:
                 )
 
             content = "\n".join(lines)
-            content = convert_to_local_links(text=content)
+            content = convert_to_local_links(text=content, notes=self.notes)
             fd.write(content)
             if not content.endswith("\n"):
                 fd.write("\n")
@@ -1936,7 +2027,7 @@ class MarkdownGenerator:
                         lines.append(f"| {field} | {description} |")
 
                 content = "\n".join(lines)
-                content = convert_to_local_links(text=content)
+                content = convert_to_local_links(text=content, notes=self.notes)
                 content = content.replace("MITRE_URL", analytic.url)
 
                 self._write_note(fd, content, analytic.id)

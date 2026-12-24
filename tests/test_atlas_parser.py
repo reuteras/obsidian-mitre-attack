@@ -191,6 +191,15 @@ class TestAtlasParserParsing:
         ]
         assert len(techniques_with_case_studies) > 0
 
+    def test_no_forward_slashes_in_related_names(self, parsed_atlas_data: AtlasParser):
+        """Test that names used in links match the names of the notes."""
+        for case_study in parsed_atlas_data.case_studies:
+            for step in case_study.procedure:
+                assert "/" not in step["technique_name"] + step["tactic_name"]
+        for mitigation in parsed_atlas_data.mitigations:
+            for technique in mitigation.techniques_mitigated:
+                assert "/" not in technique["name"]
+
     def test_no_forward_slashes_in_names(self, parsed_atlas_data: AtlasParser):
         """Test that object names don't contain raw forward slashes."""
         for tactic in parsed_atlas_data.tactics:

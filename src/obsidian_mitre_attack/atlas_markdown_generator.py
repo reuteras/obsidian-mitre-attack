@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from .markdown_generator import wikilink
 from .models import sanitize_name
 
 if TYPE_CHECKING:
@@ -18,19 +19,29 @@ if TYPE_CHECKING:
 # relative-link prefixes actually used in the ATLAS data (verified against the
 # 2026.09 release).
 ATLAS_LINK_PATTERN = re.compile(
-    r"\[([^\]]*?)\]\(/(?:techniques|tactics|mitigations)/([^\)]+?)\)"
+    r"\[([^\]]*?)\]\(/(techniques|tactics|mitigations)/([^\)]+?)\)"
 )
 
 FOOTNOTE_PATTERN = re.compile(r"\[\^([^\]]+)\]")
 
 
-def convert_atlas_local_links(text: str) -> str:
-    """Convert inline ATLAS markdown links to Obsidian wikilinks."""
+def convert_atlas_local_links(text: str, notes: dict[str, str] | None = None) -> str:
+    """Convert inline ATLAS markdown links to Obsidian wikilinks.
+
+    Args:
+        text: Text to convert.
+        notes: Name of the note for each ATLAS ID. Without it, the name is
+            guessed from the link text, which can differ from the note's name.
+    """
 
     def match_link(match: re.Match[str]) -> str:
-        name: str = sanitize_name(match.group(1))
-        atlas_id: str = match.group(2)
-        return f"[[{name} - {atlas_id}]]"
+        name, section, atlas_id = match.groups()
+        guess = f"{sanitize_name(name)} - {atlas_id}"
+        if notes is None or notes.get(atlas_id) == guess:
+            return f"[[{guess}]]"
+        if atlas_id in notes:
+            return wikilink(match, notes[atlas_id], name)
+        return f"[{name}](https://atlas.mitre.org/{section}/{atlas_id})"
 
     return ATLAS_LINK_PATTERN.sub(match_link, text)
 
@@ -52,12 +63,17 @@ class AtlasMarkdownGenerator:
         self.mitigations = atlas_data.mitigations
         self.case_studies = atlas_data.case_studies
         self.footnotes = atlas_data.footnotes
+        self.notes = {
+            obj.id: f"{obj.name} - {obj.id}"
+            for objects in (self.tactics, self.techniques, self.mitigations)
+            for obj in objects
+        }
         self.tags_prefix = arguments.tags
         self.config = config or {}
 
     def _write_note(self, path: Path, lines: list[str], url: str) -> None:
         """Write a note, adding definitions for the footnotes it uses."""
-        content = convert_atlas_local_links(text="\n".join(lines))
+        content = convert_atlas_local_links("\n".join(lines), self.notes)
         content = content.replace("ATLAS_URL", url).rstrip("\n") + "\n"
         labels = dict.fromkeys(FOOTNOTE_PATTERN.findall(content))
         definitions = [

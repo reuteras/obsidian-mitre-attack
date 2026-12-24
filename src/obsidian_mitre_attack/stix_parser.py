@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sys
 import time
 from collections import defaultdict
@@ -54,6 +55,9 @@ def _external_refs(obj: Any) -> list[dict[str, str]]:
         if ref["source_name"] != "mitre-attack" and "url" in ref
         if "description" in ref
     ]
+
+
+CITATION_PATTERN = re.compile(r"\(Citation: ([^)]+?)\)")
 
 
 class DomainIndex:
@@ -131,7 +135,48 @@ class StixParser:
         self._indexes = {
             domain: DomainIndex(store) for domain, store in self.stores.items()
         }
+        # Definitions of all cited sources by footnote label, and citations that
+        # no object has a source for
+        self.references: dict[str, str] = {}
+        self.unknown_citations: set[str] = set()
+        self._index_references()
+        # ATT&CK ID of revoked objects -> ID of the object that replaced them
+        self.replacements: dict[str, str] = self._get_replacements()
         logger.debug("STIX data indexed in %.2fs", time.time() - start)
+
+    def _index_references(self) -> None:
+        """Index the sources of all objects, since some cite those of others."""
+        for index in self._indexes.values():
+            for obj in index.by_id.values():
+                for ref in obj.get("external_references", []):
+                    text = " ".join(ref.get("description", "").split())
+                    if text:
+                        label = ref["source_name"].replace(" ", "_")
+                        definition = f"[{text}]({ref['url']})" if "url" in ref else text
+                        self.references.setdefault(label, definition)
+                self.unknown_citations.update(
+                    name.replace(" ", "_")
+                    for name in CITATION_PATTERN.findall(obj.get("description", ""))
+                )
+        self.unknown_citations -= self.references.keys()
+
+    def _get_replacements(self) -> dict[str, str]:
+        """Return the ID of the current object for each revoked ATT&CK ID."""
+        replacements = {}
+        for index in self._indexes.values():
+            for obj in index.by_id.values():
+                current = obj
+                seen = set()
+                while current.get("revoked") and current["id"] not in seen:
+                    seen.add(current["id"])
+                    revoked_by = index.relationships_from("revoked-by", current["id"])
+                    if not revoked_by or revoked_by[0]["target_ref"] not in index.by_id:
+                        break
+                    current = index.by_id[revoked_by[0]["target_ref"]]
+                old_id, new_id = _attack_ref(obj)[0], _attack_ref(current)[0]
+                if old_id != new_id and self.is_valid_stix_object(current):
+                    replacements[old_id] = new_id
+        return replacements
 
     def _download_stores(self) -> dict[str, MemoryStore]:
         """Download the STIX data for all domains in parallel."""
@@ -780,6 +825,8 @@ class StixParser:
                     f"Technique not found: {relationship['target_ref']} ({parent.internal_id})"
                 )
             technique, domain = found
+            if not self.is_valid_stix_object(technique):
+                continue
             techniques.append(
                 {
                     "technique_name": sanitize_name(technique["name"]),

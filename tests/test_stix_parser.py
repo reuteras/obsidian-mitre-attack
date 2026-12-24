@@ -113,6 +113,60 @@ class TestMitigationTechniques:
 
 
 @pytest.mark.unit
+def test_replacements_and_references():
+    """Test finding replacements of revoked objects and all cited sources."""
+
+    def technique(number: int, attack_id: str, **fields: Any) -> dict[str, Any]:
+        return {
+            "type": "attack-pattern",
+            "id": f"attack-pattern--00000000-0000-4000-8000-{number:012}",
+            "created": "2024-01-01T00:00:00.000Z",
+            "modified": "2024-01-01T00:00:00.000Z",
+            "name": attack_id,
+            "external_references": [
+                {"source_name": "mitre-attack", "external_id": attack_id},
+                *fields.pop("references", []),
+            ],
+            **fields,
+        }
+
+    def revoked_by(number: int, source: int, target: int) -> dict[str, Any]:
+        prefix = "attack-pattern--00000000-0000-4000-8000-"
+        return {
+            "type": "relationship",
+            "id": f"relationship--00000000-0000-4000-8000-{number:012}",
+            "created": "2024-01-01T00:00:00.000Z",
+            "modified": "2024-01-01T00:00:00.000Z",
+            "relationship_type": "revoked-by",
+            "source_ref": f"{prefix}{source:012}",
+            "target_ref": f"{prefix}{target:012}",
+        }
+
+    url = "https://example.com"
+    objects = [
+        technique(1, "T0001", revoked=True),
+        technique(2, "T0002", revoked=True),
+        technique(
+            3,
+            "T0003",
+            description="A (Citation: No Source) b (Citation: A Report)",
+            references=[
+                {"source_name": "A Report", "description": "Title.", "url": url}
+            ],
+        ),
+        technique(4, "T0004", x_mitre_deprecated=True),
+        revoked_by(5, 1, 2),
+        revoked_by(6, 2, 3),
+    ]
+    store = MemoryStore(stix_data=objects, allow_custom=True)
+    parser = StixParser("unused", "0", stores={"ics-attack": store})
+
+    assert parser.replacements == {"T0001": "T0003", "T0002": "T0003"}
+    assert parser.references == {"A_Report": f"[Title.]({url})"}
+    assert parser.unknown_citations == {"No_Source"}
+
+
+@pytest.mark.unit
 def test_group_software_uses_group_relationship():
     """Test that software in a group is described by the group's use of it."""
     common = {

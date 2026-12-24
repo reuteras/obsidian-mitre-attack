@@ -57,6 +57,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Citations in ATLAS notes are footnotes instead of links to missing notes.
+- Links in ATLAS notes use the name of the note when it differs from the text.
+- Links to revoked techniques go to their replacement, and links to deprecated
+  techniques without one go to attack.mitre.org.
+- Links to groups, software and campaigns that share a name open the right note.
+- Data components link to the note of their data source, and data source tables no
+  longer list revoked techniques (older ATT&CK versions).
+- Citations missing from an object's own references have a footnote definition.
 - The References column for software in group notes shows how the group's use of
   the software is sourced, not a description of one of its techniques.
 - Software notes have a tag for every platform, not only the first.
