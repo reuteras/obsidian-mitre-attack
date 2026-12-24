@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import re
+from collections import Counter
 from pathlib import Path
 
 import pytest
 from stix2 import MemoryStore
 
+from obsidian_mitre_attack.atlas_markdown_generator import AtlasMarkdownGenerator
 from obsidian_mitre_attack.markdown_generator import (
     MarkdownGenerator,
     convert_to_local_links,
@@ -17,10 +20,12 @@ from obsidian_mitre_attack.markdown_generator import (
 from obsidian_mitre_attack.models import (
     MITREAsset,
     MITREDetectionStrategy,
+    MITREGroup,
     MITRESoftware,
     MITRETactic,
+    MITRETechnique,
 )
-from obsidian_mitre_attack.stix_parser import StixParser
+from obsidian_mitre_attack.stix_parser import DOMAINS, StixParser
 
 
 def _empty_parser() -> StixParser:
@@ -426,6 +431,107 @@ class TestMarkdownGeneratorDetectionStrategies:
             "| [[Workstation \\| A0001]] | [[Workstation \\| Workstation]] |" in content
         )
         assert content.index("A0001") < content.index("A0003")
+
+
+@pytest.mark.unit
+class TestLinksToNotes:
+    """Test links to notes that differ from the name in the text."""
+
+    @staticmethod
+    def _generator(tmp_path: Path) -> MarkdownGenerator:
+        stix_data = _empty_parser()
+        stix_data.techniques = [MITRETechnique(name="Default", id="T1694.001")]
+        # Groups in several domains are listed more than once
+        stix_data.groups = [
+            MITREGroup(name="Akira", id="G1024"),
+            MITREGroup(name="APT28", id="G0007"),
+            MITREGroup(name="APT28", id="G0007"),
+        ]
+        stix_data.software = [MITRESoftware(name="AKIRA", id="S1129")]
+        stix_data.replacements = {"T0812": "T1694.001"}
+        stix_data.references = {"Known": "[Title](https://example.com)"}
+        stix_data.unknown_citations = {"Unknown"}
+        return MarkdownGenerator(
+            output_dir=str(tmp_path),
+            stix_data=stix_data,
+            arguments=argparse.Namespace(tags=""),
+        )
+
+    @pytest.mark.parametrize(
+        ("link", "expected"),
+        [
+            ("[Default](MITRE/techniques/T1694/001)", "[[Default - T1694.001]]"),
+            ("[Old](MITRE/techniques/T0812)", "[[Default - T1694.001|Old]]"),
+            ("| [Old](MITRE/techniques/T0812)", "| [[Default - T1694.001\\|Old]]"),
+            ("[Gone](MITRE/techniques/T0807)", "[Gone](MITRE/techniques/T0807)"),
+            ("[Akira](MITRE/groups/G1024)", "[[Groups/Akira|Akira]]"),
+            ("[Akira](MITRE/software/S1129)", "[[Software/AKIRA|Akira]]"),
+            ("[APT28](MITRE/groups/G0007)", "[[APT28]]"),
+            ("[APT28](MITRE/groups/G9999)", "[[APT28]]"),
+        ],
+    )
+    def test_links(self, tmp_path: Path, link: str, expected: str):
+        """Test replaced, removed and shared names."""
+        site = "https://attack.mitre.org"
+        result = convert_to_local_links(
+            link.replace("MITRE", site), self._generator(tmp_path).notes
+        )
+        assert result == expected.replace("MITRE", site)
+
+    def test_missing_footnotes(self, tmp_path: Path):
+        """Test citations that the object itself has no reference for."""
+        content = "A[^Own] b[^Known] c[^Unknown] [^a-z]\n\n[^Own]: Own\n"
+        assert self._generator(tmp_path)._define_footnotes(content) == (
+            "A[^Own] b[^Known] c [^a-z]\n\n[^Own]: Own\n"
+            "\n[^Known]: [Title](https://example.com)\n"
+        )
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_all_links_lead_to_one_note(
+    markdown_generator: MarkdownGenerator,
+    atlas_markdown_generator: AtlasMarkdownGenerator,
+    temp_output_dir: Path,
+):
+    """Test that every link in the collection has a target."""
+    for domain in DOMAINS:
+        markdown_generator.create_tactic_notes(domain=domain)
+        markdown_generator.create_technique_notes(domain=domain)
+        markdown_generator.create_mitigation_notes(domain=domain)
+    markdown_generator.create_software_notes()
+    markdown_generator.create_group_notes()
+    markdown_generator.create_campaign_notes()
+    markdown_generator.create_asset_notes()
+    markdown_generator.create_data_source_notes()
+    markdown_generator.create_data_component_notes()
+    markdown_generator.create_detection_strategy_notes()
+    markdown_generator.create_analytic_notes()
+    atlas_markdown_generator.create_tactic_notes()
+    atlas_markdown_generator.create_technique_notes()
+    atlas_markdown_generator.create_mitigation_notes()
+    atlas_markdown_generator.create_case_study_notes()
+
+    # Obsidian ignores case and also matches the end of a path
+    paths: Counter[str] = Counter()
+    for note in temp_output_dir.rglob("*.md"):
+        parts = note.relative_to(temp_output_dir).with_suffix("").parts
+        paths[parts[-1].lower()] += 1
+        paths["/".join(parts[-2:]).lower()] += 1
+
+    cti = {note.stem.lower() for note in (temp_output_dir / "CTI").rglob("*.md")}
+    missing = set()
+    ambiguous = set()
+    for note in temp_output_dir.rglob("*.md"):
+        for link in re.findall(r"\[\[([^\]|#]+)", note.read_text(encoding="utf-8")):
+            target = link.rstrip("\\").strip()
+            if not paths[target.lower()]:
+                missing.add((note.name, target))
+            # Other objects can have one note per domain
+            elif target.lower() in cti and paths[target.lower()] > 1:
+                ambiguous.add((note.name, target))
+    assert not missing
+    assert not ambiguous
 
 
 @pytest.mark.unit

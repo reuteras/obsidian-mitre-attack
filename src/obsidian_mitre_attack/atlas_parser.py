@@ -15,6 +15,7 @@ from .atlas_models import (
     ATLASTechnique,
 )
 from .fetch import fetch_text
+from .models import sanitize_name
 
 logger = logging.getLogger(__name__)
 
@@ -172,7 +173,7 @@ class AtlasParser:
         """Parse techniques, resolving tactic and parent/subtechnique relationships."""
         techniques_data: dict[str, dict[str, Any]] = self.data.get("techniques", {})
         tactic_names: dict[str, str] = {
-            tactic_id: tactic["name"]
+            tactic_id: sanitize_name(tactic["name"])
             for tactic_id, tactic in self.data.get("tactics", {}).items()
         }
 
@@ -240,7 +241,7 @@ class AtlasParser:
             technique.id: technique for technique in self.techniques
         }
         technique_names: dict[str, str] = {
-            technique_id: technique["name"]
+            technique_id: sanitize_name(technique["name"])
             for technique_id, technique in self.data.get("techniques", {}).items()
         }
 
@@ -290,11 +291,11 @@ class AtlasParser:
             technique.id: technique for technique in self.techniques
         }
         technique_names: dict[str, str] = {
-            technique_id: technique["name"]
+            technique_id: sanitize_name(technique["name"])
             for technique_id, technique in self.data.get("techniques", {}).items()
         }
         tactic_names: dict[str, str] = {
-            tactic_id: tactic["name"]
+            tactic_id: sanitize_name(tactic["name"])
             for tactic_id, tactic in self.data.get("tactics", {}).items()
         }
 

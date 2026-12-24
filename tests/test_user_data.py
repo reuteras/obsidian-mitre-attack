@@ -52,6 +52,9 @@ class _Parser:
         self.data_components: list[Never] = []
         self.detection_strategies: list[Never] = []
         self.analytics: list[Never] = []
+        self.references: dict[str, str] = {}
+        self.unknown_citations: set[str] = set()
+        self.replacements: dict[str, str] = {}
         releases = {
             "16.1": [("T1234", "Old Name"), ("T1235", "Removed")],
             "17.0": [("T1234", "Renamed"), ("T1236", "Added")],

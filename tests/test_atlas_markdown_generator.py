@@ -36,6 +36,22 @@ class TestConvertAtlasLocalLinks:
         result = convert_atlas_local_links(text)
         assert result == "[[Limit Model Artifact Release - AML.M0001]]"
 
+    def test_uses_note_name_and_keeps_text(self):
+        """Test links whose text differs from the name of the note."""
+        notes = {"AML.T0051.001": "Indirect - AML.T0051.001"}
+        link = "[LLM Prompt Injection: Indirect](/techniques/AML.T0051.001)"
+        expected = "[[Indirect - AML.T0051.001{}LLM Prompt Injection: Indirect]]"
+
+        assert convert_atlas_local_links(link, notes) == expected.format("|")
+        assert convert_atlas_local_links(f"| {link} |", notes) == (
+            f"| {expected.format(chr(92) + '|')} |"
+        )
+
+    def test_object_without_note_links_to_atlas(self):
+        """Test that a link to an unknown object goes to the ATLAS site."""
+        result = convert_atlas_local_links("[Old](/tactics/AML.TA9999)", {})
+        assert result == "[Old](https://atlas.mitre.org/tactics/AML.TA9999)"
+
     def test_leaves_external_links_untouched(self):
         """Test that non-ATLAS links are left alone."""
         text = "[URLNet](https://arxiv.org/abs/1802.03162)"
