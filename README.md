@@ -39,6 +39,18 @@ Download the latest release from the [Releases page](https://github.com/reuteras
 
 Extract the ZIP file and copy the `MITRE` folder into your Obsidian vault.
 
+#### Which version do I have?
+
+Open `MITRE/MITRE ATT&CK.md` in your vault. It shows the release tag, such as
+`v20.2_2026-12-24_01`, and the variant (`standard` or `embedded`), both in the
+text and as the `release` and `variant` properties. If the
+[latest release](https://github.com/reuteras/obsidian-mitre-attack/releases/latest)
+has a newer tag, download the ZIP file for the same variant.
+
+Releases up to and including `v20.2_2026-12-24_01` don't show the tag. For
+those, compare the ATT&CK version and generation date in the file with the
+releases page. Collections you generate yourself show only the variant.
+
 ### Option 2: Generate Fresh Files
 
 ```bash

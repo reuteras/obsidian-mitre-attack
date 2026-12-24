@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `MITRE ATT&CK.md` shows the release tag and the variant (standard or
+  embedded), also as `release` and `variant` properties, and links to the
+  latest release.
 - Renovate configuration that opens a pull request when a new ATT&CK or ATLAS
   version is published.
 - The Release workflow can be run from the Actions page and names the tag itself.
