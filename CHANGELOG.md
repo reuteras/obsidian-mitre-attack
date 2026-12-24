@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Renovate configuration that opens a pull request when a new ATT&CK or ATLAS
+  version is published.
+- The Release workflow can be run from the Actions page and names the tag itself.
 - `--no-verbose` to override `verbose = true` in `config.toml`.
 - Project logo (`resources/logo.svg`, `resources/logo.png`) shown in the
   README, a GitHub social preview image (`resources/social-preview.png`), and

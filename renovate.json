@@ -1,0 +1,46 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Only tracks the MITRE data versions in default-config.toml. Dependabot handles everything else.",
+  "enabledManagers": ["custom.regex"],
+  "minimumReleaseAge": null,
+  "semanticCommits": "disabled",
+  "separateMajorMinor": false,
+  "commitMessageTopic": "{{depName}}",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^default-config\\.toml$/"],
+      "matchStrings": ["(?:^|\\n)version = \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "mitre-attack",
+      "packageNameTemplate": "attack-stix-data",
+      "datasourceTemplate": "custom.attack",
+      "versioningTemplate": "loose"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^default-config\\.toml$/"],
+      "matchStrings": ["(?:^|\\n)atlas_version = \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "mitre-atlas",
+      "packageNameTemplate": "atlas-data",
+      "datasourceTemplate": "custom.atlas",
+      "versioningTemplate": "loose"
+    }
+  ],
+  "customDatasources": {
+    "attack": {
+      "description": "ATT&CK versions published for all three domains",
+      "defaultRegistryUrlTemplate": "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/index.json",
+      "transformTemplates": [
+        "{\"releases\": [collections[0].versions[version in $$.collections[1].versions.version and version in $$.collections[2].versions.version].{\"version\": version, \"releaseTimestamp\": modified}]}"
+      ]
+    },
+    "atlas": {
+      "description": "ATLAS releases in the 6.x format that AtlasParser reads",
+      "defaultRegistryUrlTemplate": "https://raw.githubusercontent.com/mitre-atlas/atlas-data/main/dist/manifest.yaml",
+      "format": "yaml",
+      "transformTemplates": [
+        "{\"releases\": [$[versions[$contains($lookup($, \"format-version\"), /^6\\./)]].{\"version\": release}]}"
+      ]
+    }
+  }
+}
