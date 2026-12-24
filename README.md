@@ -305,6 +305,8 @@ This project uses:
   ATT&CK or ATLAS version is published, without a cooldown. `renovate.json`
   limits it to the versions in `default-config.toml`; Dependabot handles all
   other dependencies.
+  Renovate runs daily from
+  [renovate-config-github](https://github.com/reuteras/renovate-config-github).
 - To publish a release, open the **Release** workflow under Actions and select
   **Run workflow** on `main`. It creates the next tag, such as
   `v20.1_2026-11-29_01`, from the ATT&CK version, the UTC date and a counter.
