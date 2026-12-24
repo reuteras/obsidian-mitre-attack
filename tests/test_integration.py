@@ -9,8 +9,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
-from obsidian_mitre_attack import CONFIG_DEFAULTS, create_main_readme, main
+from obsidian_mitre_attack import (
+    CONFIG_DEFAULTS,
+    LATEST_RELEASE_URL,
+    create_main_readme,
+    main,
+)
 
 
 @pytest.mark.integration
@@ -135,6 +141,45 @@ class TestConfigHandling:
         # Should have tags but without prefix
         assert "mitre_attack" in content
         assert "This is a collection of the MITRE ATT&CK®[^mitre] framework" in content
+
+    @pytest.mark.parametrize(
+        ("embed", "variant"), [(False, "standard"), (True, "embedded")]
+    )
+    def test_main_readme_release(
+        self,
+        test_config: dict[str, Any],
+        temp_output_dir: Path,
+        monkeypatch,
+        embed: bool,
+        variant: str,
+    ):
+        """Test that release builds name the release tag and variant."""
+        monkeypatch.setenv("TAG_NAME", "v20.2_2026-12-24_01")
+        config = test_config | {"embed_analytics_in_detection_strategies": embed}
+        args = argparse.Namespace(output=str(temp_output_dir), tags="")
+        create_main_readme(arguments=args, domains=[], config=config)
+
+        content = (temp_output_dir / "MITRE ATT&CK.md").read_text(encoding="utf-8")
+        frontmatter = yaml.safe_load(content.split("---\n")[1])
+        assert frontmatter["release"] == "v20.2_2026-12-24_01"
+        assert frontmatter["variant"] == variant
+        assert f"\nRelease: v20.2_2026-12-24_01 ({variant})\n" in content
+        assert LATEST_RELEASE_URL in content
+
+    def test_main_readme_local_build(
+        self, test_config: dict[str, Any], temp_output_dir: Path, monkeypatch
+    ):
+        """Test that local builds leave out the release."""
+        monkeypatch.delenv("TAG_NAME", raising=False)
+        args = argparse.Namespace(output=str(temp_output_dir), tags="")
+        create_main_readme(arguments=args, domains=[], config=test_config)
+
+        content = (temp_output_dir / "MITRE ATT&CK.md").read_text(encoding="utf-8")
+        frontmatter = yaml.safe_load(content.split("---\n")[1])
+        assert "release" not in frontmatter
+        assert frontmatter["variant"] == "standard"
+        assert "\nRelease:" not in content
+        assert "\nVariant: standard\n" in content
 
     def test_defaults_match_default_config(self):
         """Test that the built-in defaults follow default-config.toml."""
