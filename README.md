@@ -299,6 +299,17 @@ This project uses:
 - **pytest** for testing
 - **GitHub Actions** for CI/CD
 
+### Data Updates and Releases
+
+- [Renovate](https://docs.renovatebot.com/) opens a pull request when a new
+  ATT&CK or ATLAS version is published, without a cooldown. `renovate.json`
+  limits it to the versions in `default-config.toml`; Dependabot handles all
+  other dependencies.
+- To publish a release, open the **Release** workflow under Actions and select
+  **Run workflow** on `main`. It creates the next tag, such as
+  `v20.1_2026-11-29_01`, from the ATT&CK version, the UTC date and a counter.
+  Pushing a `v*` tag by hand also works.
+
 ## Version History
 
 See [CHANGELOG.md](./CHANGELOG.md) for complete history.
