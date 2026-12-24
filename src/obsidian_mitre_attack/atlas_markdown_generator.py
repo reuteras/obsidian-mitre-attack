@@ -21,6 +21,8 @@ ATLAS_LINK_PATTERN = re.compile(
     r"\[([^\]]*?)\]\(/(?:techniques|tactics|mitigations)/([^\)]+?)\)"
 )
 
+FOOTNOTE_PATTERN = re.compile(r"\[\^([^\]]+)\]")
+
 
 def convert_atlas_local_links(text: str) -> str:
     """Convert inline ATLAS markdown links to Obsidian wikilinks."""
@@ -49,8 +51,23 @@ class AtlasMarkdownGenerator:
         self.techniques = atlas_data.techniques
         self.mitigations = atlas_data.mitigations
         self.case_studies = atlas_data.case_studies
+        self.footnotes = atlas_data.footnotes
         self.tags_prefix = arguments.tags
         self.config = config or {}
+
+    def _write_note(self, path: Path, lines: list[str], url: str) -> None:
+        """Write a note, adding definitions for the footnotes it uses."""
+        content = convert_atlas_local_links(text="\n".join(lines))
+        content = content.replace("ATLAS_URL", url).rstrip("\n") + "\n"
+        labels = dict.fromkeys(FOOTNOTE_PATTERN.findall(content))
+        definitions = [
+            f"[^{label}]: {self.footnotes[label]}\n"
+            for label in labels
+            if label in self.footnotes
+        ]
+        if definitions:
+            content += "\n" + "".join(definitions)
+        path.write_text(content, encoding="utf-8")
 
     def create_tactic_notes(self) -> None:
         """Function to create markdown notes for ATLAS tactics."""
@@ -99,15 +116,9 @@ class AtlasMarkdownGenerator:
                         f"| [[{technique['name']} - {technique['id']} \\| {technique['id']}]] | {technique['name']} | {description} |"
                     )
 
-            content = "\n".join(lines)
-            content = convert_atlas_local_links(text=content)
-            content = content.replace("ATLAS_URL", tactic.url)
-            with open(file=tactic_file, mode="w", encoding="utf-8") as fd:
-                fd.write(content)
-                if not content.endswith("\n"):
-                    fd.write("\n")
+            self._write_note(tactic_file, lines, tactic.url)
 
-    def create_technique_notes(self) -> None:  # noqa: PLR0912, PLR0915
+    def create_technique_notes(self) -> None:  # noqa: PLR0912
         """Function to create markdown notes for ATLAS techniques."""
         techniques_dir = Path(self.output_dir, "Techniques")
         techniques_dir.mkdir(parents=True, exist_ok=True)
@@ -202,13 +213,7 @@ class AtlasMarkdownGenerator:
                         f"| [[{case_study['name']} - {case_study['id']} \\| {case_study['id']}]] | [[{case_study['name']} - {case_study['id']} \\| {case_study['name']}]] | {description} |"
                     )
 
-            content = "\n".join(lines)
-            content = convert_atlas_local_links(text=content)
-            content = content.replace("ATLAS_URL", technique.url)
-            with open(file=technique_file, mode="w", encoding="utf-8") as fd:
-                fd.write(content)
-                if not content.endswith("\n"):
-                    fd.write("\n")
+            self._write_note(technique_file, lines, technique.url)
 
     def create_mitigation_notes(self) -> None:
         """Function to create markdown notes for ATLAS mitigations."""
@@ -265,13 +270,7 @@ class AtlasMarkdownGenerator:
                         f"| [[{technique['name']} - {technique['id']} \\| {technique['id']}]] | {technique['name']} | {description} |"
                     )
 
-            content = "\n".join(lines)
-            content = convert_atlas_local_links(text=content)
-            content = content.replace("ATLAS_URL", mitigation.url)
-            with open(file=mitigation_file, mode="w", encoding="utf-8") as fd:
-                fd.write(content)
-                if not content.endswith("\n"):
-                    fd.write("\n")
+            self._write_note(mitigation_file, lines, mitigation.url)
 
     def create_case_study_notes(self) -> None:
         """Function to create markdown notes for ATLAS case studies."""
@@ -350,10 +349,4 @@ class AtlasMarkdownGenerator:
                     if title and url:
                         lines.append(f"- [{title}]({url})")
 
-            content = "\n".join(lines)
-            content = convert_atlas_local_links(text=content)
-            content = content.replace("ATLAS_URL", case_study.url)
-            with open(file=case_study_file, mode="w", encoding="utf-8") as fd:
-                fd.write(content)
-                if not content.endswith("\n"):
-                    fd.write("\n")
+            self._write_note(case_study_file, lines, case_study.url)

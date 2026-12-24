@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 import yaml
@@ -16,6 +17,10 @@ from .atlas_models import (
 from .fetch import fetch_text
 
 logger = logging.getLogger(__name__)
+
+# Citations in ATLAS descriptions, e.g. "[[owasp-llm-top10]]". The key is the id
+# of an entry in the "references" list of the same object.
+ATLAS_CITATION_PATTERN = re.compile(r"\[\[([\w.-]+)\]\]")
 
 # The ATLAS matrix's own id in the "relationships" section, used to look up
 # tactic ordering via "sequences" relationships.
@@ -41,6 +46,8 @@ class AtlasParser:
         self.techniques: list[ATLASTechnique] = []
         self.mitigations: list[ATLASMitigation] = []
         self.case_studies: list[ATLASCaseStudy] = []
+        # Footnote label -> definition, for citations in descriptions
+        self.footnotes: dict[str, str] = {}
 
         self.resolved_version: str = ""
         self.data: dict[str, Any] = {}
@@ -112,6 +119,33 @@ class AtlasParser:
         self._link_tactics_to_techniques()
         logger.debug("ATLAS data parsed successfully")
 
+    def _convert_citations(
+        self, text: str, object_id: str, references: list[dict[str, str]]
+    ) -> str:
+        """Convert ATLAS citations to footnotes and store their definitions.
+
+        Labels include the object ID, since a note can quote descriptions from
+        several objects that use the same key for different references.
+        """
+        references_by_id = {
+            str(reference.get("id", "")): reference for reference in references
+        }
+
+        def match_citation(match: re.Match[str]) -> str:
+            key = match.group(1)
+            reference = references_by_id.get(key, {})
+            url = reference.get("url", "")
+            if not url:
+                # Nothing to cite, but don't leave a link to a missing note
+                return f"[{key}]"
+            title = " ".join((reference.get("title") or url).split())
+            title = title.replace("[", "\\[").replace("]", "\\]")
+            label = f"{object_id}-{key}".replace(".", "-")
+            self.footnotes[label] = f"[{title}]({url})"
+            return f"[^{label}]"
+
+        return ATLAS_CITATION_PATTERN.sub(match_citation, text)
+
     def _parse_tactics(
         self, relationships: dict[str, dict[str, list[dict[str, Any]]]]
     ) -> None:
@@ -123,7 +157,9 @@ class AtlasParser:
         for tactic_id, tactic in self.data.get("tactics", {}).items():
             tactic_obj = ATLASTactic(name=tactic["name"])
             tactic_obj.id = tactic_id
-            tactic_obj.description = tactic.get("description", "")
+            tactic_obj.description = self._convert_citations(
+                tactic.get("description", ""), tactic_id, tactic.get("references", [])
+            )
             tactic_obj.created = tactic.get("created-date", "")
             tactic_obj.modified = tactic.get("modified-date", "")
             tactic_obj.url = f"https://atlas.mitre.org/tactics/{tactic_id}"
@@ -145,7 +181,11 @@ class AtlasParser:
         for technique_id, technique in techniques_data.items():
             technique_obj = ATLASTechnique(name=technique["name"])
             technique_obj.id = technique_id
-            technique_obj.description = technique.get("description", "")
+            technique_obj.description = self._convert_citations(
+                technique.get("description", ""),
+                technique_id,
+                technique.get("references", []),
+            )
             technique_obj.created = technique.get("created-date", "")
             technique_obj.modified = technique.get("modified-date", "")
             technique_obj.platforms = technique.get("platforms", [])
@@ -207,7 +247,11 @@ class AtlasParser:
         for mitigation_id, mitigation in self.data.get("mitigations", {}).items():
             mitigation_obj = ATLASMitigation(name=mitigation["name"])
             mitigation_obj.id = mitigation_id
-            mitigation_obj.description = mitigation.get("description", "")
+            mitigation_obj.description = self._convert_citations(
+                mitigation.get("description", ""),
+                mitigation_id,
+                mitigation.get("references", []),
+            )
             mitigation_obj.created = mitigation.get("created-date", "")
             mitigation_obj.modified = mitigation.get("modified-date", "")
             mitigation_obj.lifecycle_phases = mitigation.get("lifecycle-phases", [])
@@ -216,10 +260,15 @@ class AtlasParser:
 
             for mitigates in relationships.get(mitigation_id, {}).get("mitigates", []):
                 technique_id = mitigates["target"]
+                description = self._convert_citations(
+                    mitigates.get("description", ""),
+                    mitigation_id,
+                    mitigation.get("references", []),
+                )
                 item = {
                     "id": technique_id,
                     "name": technique_names.get(technique_id, ""),
-                    "description": mitigates.get("description", ""),
+                    "description": description,
                 }
                 mitigation_obj.techniques_mitigated = item
 
@@ -228,7 +277,7 @@ class AtlasParser:
                     technique_obj.mitigations = {
                         "id": mitigation_id,
                         "name": mitigation_obj.name,
-                        "description": mitigates.get("description", ""),
+                        "description": description,
                     }
 
             self.mitigations.append(mitigation_obj)
@@ -252,7 +301,11 @@ class AtlasParser:
         for case_study_id, case_study in self.data.get("case-studies", {}).items():
             case_study_obj = ATLASCaseStudy(name=case_study["name"])
             case_study_obj.id = case_study_id
-            case_study_obj.description = case_study.get("description", "")
+            case_study_obj.description = self._convert_citations(
+                case_study.get("description", ""),
+                case_study_id,
+                case_study.get("references", []),
+            )
             case_study_obj.created = case_study.get("created-date", "")
             case_study_obj.modified = case_study.get("modified-date", "")
             case_study_obj.type = case_study.get("type", "")
@@ -277,13 +330,18 @@ class AtlasParser:
             for step in sorted(steps, key=lambda s: s.get("step-id", "")):
                 technique_id = step["target"]
                 tactic_id = step.get("tactic", "")
+                description = self._convert_citations(
+                    step.get("description", ""),
+                    case_study_id,
+                    case_study.get("references", []),
+                )
                 step_item = {
                     "step_id": step.get("step-id", ""),
                     "tactic_id": tactic_id,
                     "tactic_name": tactic_names.get(tactic_id, ""),
                     "technique_id": technique_id,
                     "technique_name": technique_names.get(technique_id, ""),
-                    "description": step.get("description", ""),
+                    "description": description,
                 }
                 case_study_obj.procedure = step_item
 
@@ -292,7 +350,7 @@ class AtlasParser:
                     technique_obj.case_studies = {
                         "id": case_study_id,
                         "name": case_study_obj.name,
-                        "description": step.get("description", ""),
+                        "description": description,
                     }
 
             self.case_studies.append(case_study_obj)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from obsidian_mitre_attack.atlas_markdown_generator import (
     AtlasMarkdownGenerator,
     convert_atlas_local_links,
 )
+from obsidian_mitre_attack.atlas_parser import ATLAS_CITATION_PATTERN
 
 
 @pytest.mark.unit
@@ -47,6 +49,29 @@ class TestConvertAtlasLocalLinks:
         assert "/" not in result
         assert ":" not in result
         assert "／" in result  # Full-width slash  # noqa: RUF001
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_atlas_footnotes_are_defined(
+    atlas_markdown_generator: AtlasMarkdownGenerator,
+):
+    """Test that notes have no raw citations and define each footnote once."""
+    atlas_markdown_generator.create_tactic_notes()
+    atlas_markdown_generator.create_technique_notes()
+    atlas_markdown_generator.create_mitigation_notes()
+    atlas_markdown_generator.create_case_study_notes()
+
+    footnotes = 0
+    for note in Path(atlas_markdown_generator.output_dir).rglob("*.md"):
+        content = note.read_text(encoding="utf-8")
+        assert not ATLAS_CITATION_PATTERN.search(content), note.name
+        definition = re.compile(r"^\[\^(AML-[^\]]+)\]: \[.+\]\(.+\)$", re.M)
+        defined = definition.findall(content)
+        used = set(re.findall(r"\[\^(AML-[^\]]+)\]", definition.sub("", content)))
+        assert sorted(used) == sorted(defined), note.name
+        footnotes += len(defined)
+    assert footnotes > 0
 
 
 @pytest.mark.integration
