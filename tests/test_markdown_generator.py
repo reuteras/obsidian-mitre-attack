@@ -511,6 +511,8 @@ def test_all_links_lead_to_one_note(
     atlas_markdown_generator.create_technique_notes()
     atlas_markdown_generator.create_mitigation_notes()
     atlas_markdown_generator.create_case_study_notes()
+    atlas_markdown_generator.create_entity_notes()
+    atlas_markdown_generator.create_software_notes()
 
     # Obsidian ignores case and also matches the end of a path
     paths: Counter[str] = Counter()

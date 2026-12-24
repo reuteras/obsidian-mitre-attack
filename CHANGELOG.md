@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Notes for ATLAS entities and software under `ATLAS/Entities/` and
+  `ATLAS/Software/`, with the tags `atlas_entity` and `atlas_software`. Technique
+  and case study notes list the related entities and software.
 - `MITRE ATT&CK.md` shows the release tag and the variant (standard or
   embedded), also as `release` and `variant` properties, and links to the
   latest release.
@@ -58,8 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Citations in ATLAS notes are footnotes instead of links to missing notes.
 - Links in ATLAS notes use the name of the note when it differs from the text.
-- Links in ATLAS notes to case studies go to their notes, and links to entities
-  and software, which have no notes, go to atlas.mitre.org.
+- Links in ATLAS notes to case studies, entities and software go to their notes.
 - Links to revoked techniques go to their replacement, and links to deprecated
   techniques without one go to attack.mitre.org.
 - Links to groups, software and campaigns that share a name open the right note.

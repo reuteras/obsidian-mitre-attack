@@ -15,7 +15,7 @@ This project parses MITRE ATT&CK® STIX 2.1 data and converts it into beautifull
 
 - ✅ All three ATT&CK domains: Enterprise, Mobile, and ICS
 - ✅ Comprehensive coverage: Tactics, Techniques, Mitigations, Groups, Software, Campaigns, Assets, Data Sources
-- ✅ [MITRE ATLAS™](https://atlas.mitre.org/) coverage (Tactics, Techniques, Mitigations, Case Studies), on by default
+- ✅ [MITRE ATLAS™](https://atlas.mitre.org/) coverage (Tactics, Techniques, Mitigations, Case Studies, Entities, Software), on by default
 - ✅ Automatic internal linking using Obsidian's `[[wikilinks]]` syntax
 - ✅ YAML frontmatter with aliases and tags for advanced querying
 - ✅ Two output modes: standard (separate files) or embedded (requires plugin)
@@ -177,11 +177,13 @@ By default (`atlas_enabled = true`), [MITRE ATLAS™](https://atlas.mitre.org/) 
 knowledge base of adversary tactics and techniques against AI systems, modeled
 after ATT&CK — is downloaded from
 [mitre-atlas/atlas-data](https://github.com/mitre-atlas/atlas-data) and rendered
-as Obsidian notes under `output/ATLAS/`: Tactics, Techniques, Mitigations and Case
-Studies, cross-linked the same way as the ATT&CK notes. Set `atlas_enabled = false`
+as Obsidian notes under `output/ATLAS/`: Tactics, Techniques, Mitigations, Case
+Studies, Entities and Software, cross-linked the same way as the ATT&CK notes.
+Entities are the people, teams, organizations and activity clusters behind the
+case studies. Set `atlas_enabled = false`
 to skip it. ATLAS has no domain split (one matrix), so its tags are namespaced
 (`atlas`, `atlas_tactic`, `atlas_technique`, `atlas_mitigation`,
-`atlas_case_study`) to keep them distinct from the ATT&CK tags in Dataview
+`atlas_case_study`, `atlas_entity`, `atlas_software`) to keep them distinct from the ATT&CK tags in Dataview
 queries. `atlas_version` is pinned to a specific monthly release by default
 (matching the `atlas_data` release used to write this doc); set it to `"latest"`
 to always follow the newest release instead, or bump the pinned string yourself
@@ -268,7 +270,9 @@ output/
     ├── Techniques/
     ├── Defenses/
     │   └── Mitigations/
-    └── Case Studies/
+    ├── Case Studies/
+    ├── Entities/
+    └── Software/
 ```
 
 ## Development

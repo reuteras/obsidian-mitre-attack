@@ -288,5 +288,7 @@ def _generate_atlas_notes(args: argparse.Namespace, config: dict[str, Any]) -> s
     atlas_markdown_generator.create_technique_notes()
     atlas_markdown_generator.create_mitigation_notes()
     atlas_markdown_generator.create_case_study_notes()
+    atlas_markdown_generator.create_entity_notes()
+    atlas_markdown_generator.create_software_notes()
     logger.info("✓ ATLAS markdown generated (%.2fs)", time.time() - atlas_start)
     return atlas_data.resolved_version

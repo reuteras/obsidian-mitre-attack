@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import argparse
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
 
 from obsidian_mitre_attack.atlas_markdown_generator import (
     AtlasMarkdownGenerator,
     convert_atlas_local_links,
 )
-from obsidian_mitre_attack.atlas_parser import ATLAS_CITATION_PATTERN
+from obsidian_mitre_attack.atlas_parser import ATLAS_CITATION_PATTERN, AtlasParser
 
 
 @pytest.mark.unit
@@ -88,6 +91,65 @@ class TestConvertAtlasLocalLinks:
         assert "/" not in result
         assert ":" not in result
         assert "／" in result  # Full-width slash  # noqa: RUF001
+
+
+@pytest.mark.unit
+def test_entity_and_software_notes(atlas_entity_data: dict[str, Any], tmp_path: Path):
+    """Test notes for entities and software, and the tables in other notes."""
+    parser = AtlasParser(repo_url="https://example.test/atlas")
+    parser.data = atlas_entity_data
+    parser.parse()
+    generator = AtlasMarkdownGenerator(
+        output_dir=str(tmp_path),
+        atlas_data=parser,
+        arguments=argparse.Namespace(tags="test/"),
+    )
+    generator.create_technique_notes()
+    generator.create_case_study_notes()
+    generator.create_entity_notes()
+    generator.create_software_notes()
+
+    notes = {
+        note.stem: note.read_text(encoding="utf-8")
+        for note in (tmp_path / "ATLAS").rglob("*.md")
+    }
+    for name, note in notes.items():
+        for link in re.findall(r"\[\[([^\]|]+)", note):
+            assert link.rstrip("\\ ") in notes, name
+
+    entity = notes["Example Group - AML.E0001"]
+    metadata = yaml.safe_load(entity.split("---\n")[1])
+    assert "Other; Name" in metadata["aliases"]
+    assert metadata["tags"] == ["test/atlas", "test/atlas_entity"]
+    assert "> ATT&CK: [G0001](https://attack.mitre.org/groups/G0001/)" in entity
+    assert "- Other: Name: Same group.[^AML-E0001-report]\n" in entity
+    assert "- Cited[^AML-E0001-report]\n- Plain\n" in entity
+    assert "| ID | Name | Role | Purpose |\n" in entity
+    assert (
+        r"| Used [[Example Tool - AML.S0001\|it]] a\|b.[^AML-E0001-report] |" in entity
+    )
+    assert entity.count("[^AML-E0001-report]: [Report](https://example.com/r)") == 1
+
+    software = notes["Example Tool - AML.S0001"]
+    assert "> Categories: program, library\n> Aliases: ET\n" in software
+    assert "### Techniques Implemented" in software
+    assert "### Used by Entities" in software
+    assert "### Used in Case Studies" in software
+    technique = notes["Scan／Probe - AML.T0001"]  # noqa: RUF001
+    assert "### Entities" in technique
+    assert "### Software" in technique
+    assert "Reported by" in notes["Incident - AML.CS0001"]
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_no_folders_without_entities_and_software(
+    atlas_markdown_generator: AtlasMarkdownGenerator,
+):
+    """Test a release from before entities and software were added."""
+    atlas_markdown_generator.create_entity_notes()
+    atlas_markdown_generator.create_software_notes()
+    assert not atlas_markdown_generator.output_dir.exists()
 
 
 @pytest.mark.integration

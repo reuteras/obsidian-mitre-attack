@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from typing import Any
 
 from .models import sanitize_name
 
 
 class ATLASObject:
-    """Base class for MITRE ATLAS objects (tactic, technique, mitigation, case study)."""
+    """Base class for MITRE ATLAS objects, such as techniques and case studies."""
+
+    # Name of the ATLAS data section with this type of object
+    section: str = ""
 
     def __init__(self, name: str) -> None:
         """Initialize the ATLASObject class."""
@@ -18,6 +22,9 @@ class ATLASObject:
         self._url: str = ""  # URL to the page on atlas.mitre.org
         self._created: str = ""
         self._modified: str = ""
+        # Entities, software, techniques and case studies related to the object,
+        # by the section they are from
+        self.related: defaultdict[str, list[dict[str, str]]] = defaultdict(list)
 
     @property
     def name(self) -> str:
@@ -112,6 +119,8 @@ class ATLASTactic(ATLASObject):
 
 class ATLASTechnique(ATLASObject):
     """Define an ATLAS technique."""
+
+    section = "techniques"
 
     def __init__(self, name: str) -> None:
         """Initialize the ATLASTechnique class."""
@@ -296,6 +305,8 @@ class ATLASMitigation(ATLASObject):
 class ATLASCaseStudy(ATLASObject):
     """Define an ATLAS case study."""
 
+    section = "case-studies"
+
     def __init__(self, name: str) -> None:
         """Initialize the ATLASCaseStudy class."""
         ATLASObject.__init__(self=self, name=name)
@@ -376,3 +387,30 @@ class ATLASCaseStudy(ATLASObject):
     def procedure(self, step: dict[str, Any]) -> None:
         """Add a procedure step to the case study."""
         self._procedure.append(step)
+
+
+class ATLASEntity(ATLASObject):
+    """Define an ATLAS entity: a person, team, organization or activity cluster."""
+
+    section = "entities"
+
+    def __init__(self, name: str) -> None:
+        """Initialize the ATLASEntity class."""
+        super().__init__(name=name)
+        self.type: str = ""  # e.g. "Team" or "Activity Cluster"
+        self.associated_entities: list[dict[str, str]] = []  # name, description
+        self.attack_reference: dict[str, str] = {}  # {"id": ..., "url": ...}
+
+
+class ATLASSoftware(ATLASObject):
+    """Define ATLAS software."""
+
+    section = "software"
+
+    def __init__(self, name: str) -> None:
+        """Initialize the ATLASSoftware class."""
+        super().__init__(name=name)
+        self.type: str = ""  # "Tool" or "Malware"
+        self.categories: list[str] = []
+        self.aliases: list[str] = []
+        self.attack_reference: dict[str, str] = {}  # {"id": ..., "url": ...}
