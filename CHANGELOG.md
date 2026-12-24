@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Citations in ATLAS notes are footnotes instead of links to missing notes.
 - Links in ATLAS notes use the name of the note when it differs from the text.
+- Links in ATLAS notes to case studies go to their notes, and links to entities
+  and software, which have no notes, go to atlas.mitre.org.
 - Links to revoked techniques go to their replacement, and links to deprecated
   techniques without one go to attack.mitre.org.
 - Links to groups, software and campaigns that share a name open the right note.

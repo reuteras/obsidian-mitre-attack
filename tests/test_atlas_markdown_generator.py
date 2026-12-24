@@ -52,6 +52,29 @@ class TestConvertAtlasLocalLinks:
         result = convert_atlas_local_links("[Old](/tactics/AML.TA9999)", {})
         assert result == "[Old](https://atlas.mitre.org/tactics/AML.TA9999)"
 
+    @pytest.mark.parametrize(
+        ("link", "expected"),
+        [
+            ("[Valid]( /techniques/AML.T0012)", "[[Valid - AML.T0012]]"),
+            ("[Jack](/studies/AML.CS0030)", "[[LLMjacking - AML.CS0030|Jack]]"),
+            (
+                "[TAG-217](/entities/AML.E0047)",
+                "[TAG-217](https://atlas.mitre.org/entities/AML.E0047)",
+            ),
+            (
+                "[ARTEX](/software/AML.S0038)",
+                "[ARTEX](https://atlas.mitre.org/software/AML.S0038)",
+            ),
+        ],
+    )
+    def test_all_sections(self, link: str, expected: str):
+        """Test a stray space, case studies and objects without notes."""
+        notes = {
+            "AML.T0012": "Valid - AML.T0012",
+            "AML.CS0030": "LLMjacking - AML.CS0030",
+        }
+        assert convert_atlas_local_links(link, notes) == expected
+
     def test_leaves_external_links_untouched(self):
         """Test that non-ATLAS links are left alone."""
         text = "[URLNet](https://arxiv.org/abs/1802.03162)"

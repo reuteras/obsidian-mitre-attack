@@ -523,7 +523,11 @@ def test_all_links_lead_to_one_note(
     missing = set()
     ambiguous = set()
     for note in temp_output_dir.rglob("*.md"):
-        for link in re.findall(r"\[\[([^\]|#]+)", note.read_text(encoding="utf-8")):
+        content = note.read_text(encoding="utf-8")
+        # Markdown links can only go to other sites
+        for link in re.findall(r"\]\(\s*(/[^)]*)\)", content):
+            missing.add((note.name, link))
+        for link in re.findall(r"\[\[([^\]|#]+)", content):
             target = link.rstrip("\\").strip()
             if not paths[target.lower()]:
                 missing.add((note.name, target))
