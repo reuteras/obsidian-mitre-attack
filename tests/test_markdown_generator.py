@@ -513,7 +513,7 @@ def test_all_links_lead_to_one_note(
     atlas_markdown_generator.create_case_study_notes()
 
     # Obsidian ignores case and also matches the end of a path
-    paths = Counter()
+    paths: Counter[str] = Counter()
     for note in temp_output_dir.rglob("*.md"):
         parts = note.relative_to(temp_output_dir).with_suffix("").parts
         paths[parts[-1].lower()] += 1
