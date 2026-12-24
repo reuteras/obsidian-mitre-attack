@@ -2,7 +2,7 @@
 
 <p align="center"><img src="resources/logo.svg" alt="obsidian-mitre-attack logo" width="160"></p>
 
-Convert MITRE ATT&CK® knowledge base to Obsidian-compatible Markdown notes with advanced cross-linking and detection strategies for ATT&CK v19.1.
+Convert MITRE ATT&CK® knowledge base to Obsidian-compatible Markdown notes with advanced cross-linking and detection strategies.
 
 [![Tests](https://github.com/reuteras/obsidian-mitre-attack/actions/workflows/tests.yml/badge.svg)](https://github.com/reuteras/obsidian-mitre-attack/actions/workflows/tests.yml)
 [![Linter](https://github.com/reuteras/obsidian-mitre-attack/actions/workflows/linter.yml/badge.svg)](https://github.com/reuteras/obsidian-mitre-attack/actions/workflows/linter.yml)
@@ -20,7 +20,7 @@ This project parses MITRE ATT&CK® STIX 2.1 data and converts it into beautifull
 - ✅ YAML frontmatter with aliases and tags for advanced querying
 - ✅ Two output modes: standard (separate files) or embedded (requires plugin)
 
-This is an extended fork of [vincenzocaputo/obsidian-mitre-attack](https://github.com/vincenzocaputo/obsidian-mitre-attack) with significant enhancements including support for ATT&CK v19.1 detection strategies and analytics.
+This is an extended fork of [vincenzocaputo/obsidian-mitre-attack](https://github.com/vincenzocaputo/obsidian-mitre-attack) with significant enhancements including support for detection strategies and analytics.
 
 ## Quick Start
 
@@ -148,12 +148,13 @@ The interconnected structure creates a rich graph visualization:
 
 ## Configuration
 
-Create a `config.toml` file (copy from `default-config.toml`):
+Create a `config.toml` file by copying `default-config.toml`, which has the current
+ATT&CK and ATLAS versions. The versions below are examples:
 
 ```toml
 repository_url = "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master"
 output_dir = "output"
-version = "19.1"
+version = "20.2"
 verbose = true
 user_data_dir = ".mitre-userdata"
 
@@ -168,7 +169,7 @@ atlas_enabled = true
 atlas_repository_url = "https://raw.githubusercontent.com/mitre-atlas/atlas-data/main"
 # Pinned to a specific release string for reproducible output. Set to
 # "latest" instead to always resolve to the newest monthly release.
-atlas_version = "2026.09"
+atlas_version = "2026.12"
 ```
 
 ### MITRE ATLAS
@@ -258,9 +259,10 @@ output/
 ├── Defenses/
 │   ├── Mitigations/
 │   ├── Assets/
-│   ├── Data_Sources/
-│   ├── Detection_Strategies/  # NEW in v18
-│   └── Analytics/             # Separate files when embed=false
+│   └── Detections/
+│       ├── Analytics/         # Only an index when embed=true
+│       ├── Data Components/
+│       └── Detection Strategies/
 ├── CTI/
 │   ├── Groups/
 │   ├── Software/
@@ -345,7 +347,7 @@ Contributions are welcome! Please:
 
 ## License
 
-MIT License - see [LICENSE](./LICENSE) file.
+GPL-3.0-or-later - see the [LICENSE](./LICENSE) file.
 
 ## Acknowledgments
 
