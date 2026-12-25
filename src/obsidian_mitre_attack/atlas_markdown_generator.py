@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .markdown_generator import table_text, wikilink
+from .markdown_generator import escape_tags, table_text, wikilink
 from .models import sanitize_name, title_alias
 
 if TYPE_CHECKING:
@@ -93,7 +93,7 @@ class AtlasMarkdownGenerator:
         ]
         if definitions:
             content += "\n" + "".join(definitions)
-        path.write_text(content, encoding="utf-8")
+        path.write_text(escape_tags(content), encoding="utf-8")
 
     @staticmethod
     def _related_table(obj: ATLASObject, section: str, heading: str) -> list[str]:

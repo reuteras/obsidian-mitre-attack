@@ -269,7 +269,7 @@ def atlas_entity_data() -> dict[str, Any]:
                     },
                     {
                         "target": "AML.T0001",
-                        "description": 'A <atlas-technique id="AML.T0001">scan</atlas-technique>.',
+                        "description": 'A <atlas-example><atlas-technique id="AML.T0001">scan</atlas-technique></atlas-example>.',
                     },
                     {"target": "AML.T9999", "description": "Unknown target."},
                 ]

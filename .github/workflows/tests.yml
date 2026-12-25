@@ -37,8 +37,8 @@ jobs:
     - name: Cache STIX data
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ~/.cache/obsidian-mitre-attack
-        key: stix-data-${{ hashFiles('default-config.toml') }}
+        path: tests/fixtures/cache
+        key: stix-data-${{ hashFiles('tests/conftest.py') }}
         restore-keys: |
           stix-data-
 
@@ -52,7 +52,7 @@ jobs:
 
     - name: Run all tests with coverage
       run: |
-        uv run pytest tests/ -m "not slow" --cov --cov-report=xml --cov-report=term-missing
+        uv run pytest tests/ --cov --cov-report=xml --cov-report=term-missing
 
   # The required check (ruleset required-checks); see dev-docs docs/github.md.
   tests-passed:
