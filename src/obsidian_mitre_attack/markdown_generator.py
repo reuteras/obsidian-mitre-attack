@@ -32,6 +32,16 @@ FOOTNOTE_DEFINITION_PATTERN = re.compile(r"^\[\^([^\]\n]+)\]:", re.M)
 
 PIPE_PATTERN = re.compile(r"(?<!\\)\|")
 
+# Code, where text is shown as it is, or the start of an HTML tag. A "tabs" block
+# contains Markdown. MITRE uses the listed tags for formatting.
+CODE_OR_TAG_PATTERN = re.compile(
+    r"^```(?!tabs)[^\n]*\n.*?^```"
+    r"|(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)"
+    r"|(?P<slashes>\\*)(?P<tag><)(?!https?:)(?=[/!?]?[a-z])"
+    r"(?P<format>/?(?:b|br|code|em|i|span|strong|sub|sup|u)(?=[\s/>]))?",
+    re.I | re.M | re.S,
+)
+
 # Maximum description length for table readability
 MAX_TABLE_DESCRIPTION_LENGTH = 200
 
@@ -51,6 +61,23 @@ def fix_description(description_str: str) -> str:
 
     description: str = CITATION_PATTERN.sub(match_citation, description_str)
     return description
+
+
+def escape_tags(content: str) -> str:
+    r"""Escape placeholders such as <user>, which Markdown would hide as HTML.
+
+    The last backslash of a path is also escaped, since it would otherwise escape
+    the tag after it, as in <code>C:\Windows\</code>.
+    """
+
+    def escape(match: re.Match[str]) -> str:
+        if not match["tag"]:
+            return match[0]
+        slashes = match["slashes"] + "\\" * (len(match["slashes"]) % 2)
+        return f"{slashes}<{match['format']}" if match["format"] else f"{slashes}\\<"
+
+    start = content.find("\n---\n") + 1 if content.startswith("---\n") else 0
+    return content[:start] + CODE_OR_TAG_PATTERN.sub(escape, content[start:])
 
 
 def wikilink(match: re.Match[str], note: str, text: str) -> str:
@@ -191,7 +218,7 @@ class MarkdownGenerator:
         return content
 
     def _write_note(self, fd: TextIO, content: str, attack_id: str) -> None:
-        content = self._define_footnotes(content)
+        content = escape_tags(self._define_footnotes(content))
         fd.write(add_user_fields(content, self.user_data.get(attack_id, {})))
         if not content.endswith("\n"):
             fd.write("\n")
@@ -1981,6 +2008,7 @@ class MarkdownGenerator:
 
             content = "\n".join(lines)
             content = convert_to_local_links(text=content, notes=self.notes)
+            content = escape_tags(content)
             fd.write(content)
             if not content.endswith("\n"):
                 fd.write("\n")

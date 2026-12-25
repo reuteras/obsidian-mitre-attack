@@ -29,8 +29,8 @@ logger = logging.getLogger(__name__)
 # of an entry in the "references" list of the same object.
 ATLAS_CITATION_PATTERN = re.compile(r"\[\[([\w.-]+)\]\]")
 
-# Marks the part of a procedure that shows a technique, e.g. in a quoted prompt
-ATLAS_TAG_PATTERN = re.compile(r"</?atlas-technique\b[^>]*>")
+# Marks an example, or the part of a procedure that shows a technique
+ATLAS_TAG_PATTERN = re.compile(r"</?atlas-[a-z]+\b[^>]*>")
 
 # The ATLAS matrix's own id in the "relationships" section, used to look up
 # tactic ordering via "sequences" relationships.

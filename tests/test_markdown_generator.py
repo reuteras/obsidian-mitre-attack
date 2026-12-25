@@ -15,6 +15,7 @@ from obsidian_mitre_attack.atlas_markdown_generator import AtlasMarkdownGenerato
 from obsidian_mitre_attack.markdown_generator import (
     MarkdownGenerator,
     convert_to_local_links,
+    escape_tags,
     fix_description,
     remove_references,
     table_text,
@@ -506,6 +507,27 @@ class TestLinksToNotes:
             "A[^Own] b[^Known] c [^a-z]\n\n[^Own]: Own\n"
             "\n[^Known]: [Title](https://example.com)\n"
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("net user <user> </app>", r"net user \<user> \</app>"),
+        ('<img src="https://example.com">', r'\<img src="https://example.com">'),
+        ("<code>kill <PID></code><br />", r"<code>kill \<PID></code><br />"),
+        (r"`\<a>` ``b ` <c>``", r"`\<a>` ``b ` <c>``"),
+        (r"<code>C:\Windows\</code>", r"<code>C:\Windows\\</code>"),
+        (r"C:\Users\<user>\a C:\\<b>", r"C:\Users\\\<user>\a C:\\<b>"),
+        ("```sh\n<a>\n```\n<b>x</b>", "```sh\n<a>\n```\n<b>x</b>"),
+        ("```tabs\n<a>\n```", "```tabs\n\\<a>\n```"),
+        ("---\nx: <a>\n---\n<a>", "---\nx: <a>\n---\n\\<a>"),
+        ("1 < 2, <https://example.com>", "1 < 2, <https://example.com>"),
+    ],
+)
+def test_escape_tags(text: str, expected: str):
+    """Test that placeholders are shown, but not changed in code."""
+    assert escape_tags(text) == expected
 
 
 @pytest.mark.unit

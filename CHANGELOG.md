@@ -67,7 +67,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Techniques list all their tactics, and ATLAS tactics list all their techniques
 - Group notes list the campaigns attributed to the group
 - Text with `|` no longer breaks tables
-- `<atlas-technique>` tags are removed from ATLAS notes
+- `<atlas-technique>` and `<atlas-example>` tags are removed from ATLAS notes
+- Placeholders such as `<user>` are shown as text instead of hidden as HTML
+- Paths that end with a backslash no longer break the code formatting after them
+- CI caches the test data and runs all tests, including the slow ones
 - Citations in ATLAS notes are footnotes instead of links to missing notes.
 - Links in ATLAS notes use the name of the note when it differs from the text.
 - Links in ATLAS notes to case studies, entities and software go to their notes.
