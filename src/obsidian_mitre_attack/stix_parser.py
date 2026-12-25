@@ -348,12 +348,17 @@ class StixParser:
         for tech in index.objects("attack-pattern"):
             if not self.is_valid_stix_object(tech):
                 continue
-            tactic = tactics[tech["kill_chain_phases"][0]["phase_name"]]
+            technique_tactics = [
+                {"id": _attack_ref(tactic)[0], "name": sanitize_name(tactic["name"])}
+                for phase in tech["kill_chain_phases"]
+                if (tactic := tactics.get(phase["phase_name"]))
+            ]
             technique_obj = MITRETechnique(
                 **self._common_fields(tech, domain),
                 is_subtechnique=tech["x_mitre_is_subtechnique"],
-                tactic_id=_attack_ref(tactic)[0],
-                tactic_name=sanitize_name(tactic["name"]),
+                tactic_id=technique_tactics[0]["id"],
+                tactic_name=technique_tactics[0]["name"],
+                tactics=technique_tactics,
                 detection=tech.get("x_mitre_detection", ""),
                 supports_remote=tech.get("x_mitre_remote_support", False),
                 platforms=tech.get("x_mitre_platforms", []),
@@ -527,7 +532,31 @@ class StixParser:
             ]
             self._add_group_techniques(group_obj, relationships)
             self._add_group_software(group_obj, relationships, technique_names)
+            self._add_group_campaigns(group_obj)
             self.groups.append(group_obj)
+
+    def _add_group_campaigns(self, group_obj: MITREGroup) -> None:
+        """Add the campaigns attributed to a group."""
+        campaigns: dict[str, dict[str, str]] = {}
+        for relationship in self._relationships_to(
+            "attributed-to", group_obj.internal_id
+        ):
+            found = self._find(relationship["source_ref"])
+            if (
+                not found
+                or found[0]["type"] != "campaign"
+                or not self.is_valid_stix_object(relationship)
+                or not self.is_valid_stix_object(found[0])
+            ):
+                continue
+            group_obj.add_external_references(_external_refs(relationship))
+            campaign_id = _attack_ref(found[0])[0]
+            campaigns[campaign_id] = {
+                "id": campaign_id,
+                "name": sanitize_name(found[0]["name"]),
+                "description": relationship.get("description", ""),
+            }
+        group_obj.campaigns = list(campaigns.values())
 
     def _add_group_techniques(
         self, group_obj: MITREGroup, relationships: list[Any]
@@ -980,6 +1009,7 @@ class StixParser:
                         {
                             "id": strategy.id,
                             "name": strategy.name,
+                            "title": strategy.title,
                             "analytics": strategy_analytics,
                         }
                     )

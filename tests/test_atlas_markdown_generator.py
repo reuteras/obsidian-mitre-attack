@@ -104,6 +104,7 @@ def test_entity_and_software_notes(atlas_entity_data: dict[str, Any], tmp_path: 
         atlas_data=parser,
         arguments=argparse.Namespace(tags="test/"),
     )
+    generator.create_tactic_notes()
     generator.create_technique_notes()
     generator.create_case_study_notes()
     generator.create_entity_notes()
@@ -136,6 +137,14 @@ def test_entity_and_software_notes(atlas_entity_data: dict[str, Any], tmp_path: 
     assert "### Used by Entities" in software
     assert "### Used in Case Studies" in software
     technique = notes["Scan／Probe - AML.T0001"]  # noqa: RUF001
+    assert "## Scan/Probe\n" in technique
+    assert (
+        r"> Tactic: [[First - AML.TA0001 \| First]], [[Second - AML.TA0002 \| Second]]"
+        in technique
+    )
+    for tactic in ("First - AML.TA0001", "Second - AML.TA0002"):
+        assert "AML.T0001" in notes[tactic]
+    assert "| A scan. |" in entity
     assert "### Entities" in technique
     assert "### Software" in technique
     assert "Reported by" in notes["Incident - AML.CS0001"]

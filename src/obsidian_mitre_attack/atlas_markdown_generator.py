@@ -6,8 +6,8 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .markdown_generator import wikilink
-from .models import sanitize_name
+from .markdown_generator import table_text, wikilink
+from .models import sanitize_name, title_alias
 
 if TYPE_CHECKING:
     import argparse
@@ -120,10 +120,7 @@ class AtlasMarkdownGenerator:
             cells = [
                 f"[[{note} \\| {item['id']}]]",
                 f"[[{note} \\| {item['name']}]]",
-                *(
-                    item[column].strip().replace("|", "\\|").replace("\n", "<br />")
-                    for column in columns
-                ),
+                *(table_text(item[column].strip()) for column in columns),
             ]
             lines.append(f"| {' | '.join(cells)} |")
         return lines
@@ -139,6 +136,7 @@ class AtlasMarkdownGenerator:
             lines = [
                 "---\naliases:",
                 f"  - {tactic.id}",
+                *title_alias(tactic),
                 f"  - {tactic.name}",
                 f"  - {tactic.name} ({tactic.id})",
                 f"  - {tactic.id} ({tactic.name})",
@@ -170,7 +168,9 @@ class AtlasMarkdownGenerator:
                     ]
                 )
                 for technique in sorted(tactic.techniques_used, key=lambda x: x["id"]):
-                    description: str = technique["description"].split("\n")[0]
+                    description: str = table_text(
+                        technique["description"].split("\n")[0]
+                    )
                     lines.append(
                         f"| [[{technique['name']} - {technique['id']} \\| {technique['id']}]] | {technique['name']} | {description} |"
                     )
@@ -190,6 +190,7 @@ class AtlasMarkdownGenerator:
             lines = [
                 "---\naliases:",
                 f"  - {technique.id}",
+                *title_alias(technique),
                 f"  - {technique.name}",
                 f"  - {technique.name} ({technique.id})",
                 f"  - {technique.id} ({technique.name})",
@@ -204,9 +205,9 @@ class AtlasMarkdownGenerator:
             lines.extend(["---", ""])
 
             if technique.is_subtechnique:
-                lines.append(f"## {technique.parent_name}: {technique.name}")
+                lines.append(f"## {technique.parent_name}: {technique.title}")
             else:
-                lines.append(f"## {technique.name}")
+                lines.append(f"## {technique.title}")
             lines.extend(["", technique.description, ""])
 
             lines.append("> [!info]")
@@ -221,10 +222,12 @@ class AtlasMarkdownGenerator:
                     for sub in sorted(technique.subtechniques, key=lambda x: x["id"])
                 ]
                 lines.append(f"> Sub-techniques: {', '.join(sub_links)}")
-            if technique.tactic_id:
-                lines.append(
-                    f"> Tactic: [[{technique.tactic_name} - {technique.tactic_id} \\| {technique.tactic_name}]]"
-                )
+            if technique.tactics:
+                tactic_links = [
+                    f"[[{tactic['name']} - {tactic['id']} \\| {tactic['name']}]]"
+                    for tactic in technique.tactics
+                ]
+                lines.append(f"> Tactic: {', '.join(tactic_links)}")
             if technique.maturity:
                 lines.append(f"> Maturity: {technique.maturity}")
             if technique.platforms:
@@ -247,7 +250,7 @@ class AtlasMarkdownGenerator:
             if technique.mitigations:
                 lines.extend(["", "| ID | Name | Description |", "| --- | --- | --- |"])
                 for mitigation in sorted(technique.mitigations, key=lambda x: x["id"]):
-                    description = mitigation["description"].replace("\n", "<br />")
+                    description = table_text(mitigation["description"])
                     lines.append(
                         f"| [[{mitigation['name']} - {mitigation['id']} \\| {mitigation['id']}]] | [[{mitigation['name']} - {mitigation['id']} \\| {mitigation['name']}]] | {description} |"
                     )
@@ -267,7 +270,7 @@ class AtlasMarkdownGenerator:
                     ]
                 )
                 for case_study in sorted(technique.case_studies, key=lambda x: x["id"]):
-                    description = case_study["description"].replace("\n", "<br />")
+                    description = table_text(case_study["description"])
                     lines.append(
                         f"| [[{case_study['name']} - {case_study['id']} \\| {case_study['id']}]] | [[{case_study['name']} - {case_study['id']} \\| {case_study['name']}]] | {description} |"
                     )
@@ -290,6 +293,7 @@ class AtlasMarkdownGenerator:
             lines = [
                 "---\naliases:",
                 f"  - {mitigation.id}",
+                *title_alias(mitigation),
                 f"  - {mitigation.name}",
                 f"  - {mitigation.name} ({mitigation.id})",
                 f"  - {mitigation.id} ({mitigation.name})",
@@ -327,7 +331,7 @@ class AtlasMarkdownGenerator:
                 for technique in sorted(
                     mitigation.techniques_mitigated, key=lambda x: x["id"]
                 ):
-                    description = technique["description"].replace("\n", "<br />")
+                    description = table_text(technique["description"])
                     lines.append(
                         f"| [[{technique['name']} - {technique['id']} \\| {technique['id']}]] | {technique['name']} | {description} |"
                     )
@@ -347,6 +351,7 @@ class AtlasMarkdownGenerator:
             lines = [
                 "---\naliases:",
                 f"  - {case_study.id}",
+                *title_alias(case_study),
                 f"  - {case_study.name}",
                 f"  - {case_study.name} ({case_study.id})",
                 f"  - {case_study.id} ({case_study.name})",
@@ -356,7 +361,7 @@ class AtlasMarkdownGenerator:
                 f"  - {self.tags_prefix}atlas_case_study",
                 "---",
                 "",
-                f"## {case_study.name}",
+                f"## {case_study.title}",
                 "",
                 case_study.description,
                 "",
@@ -392,7 +397,7 @@ class AtlasMarkdownGenerator:
                     ]
                 )
                 for step in case_study.procedure:
-                    description = step["description"].replace("\n", "<br />")
+                    description = table_text(step["description"])
                     tactic_cell = (
                         f"[[{step['tactic_name']} - {step['tactic_id']} \\| {step['tactic_name']}]]"
                         if step["tactic_id"]
@@ -428,13 +433,14 @@ class AtlasMarkdownGenerator:
         return [
             "---\naliases:",
             *(f"  - {name}" for name in dict.fromkeys(names)),
+            *title_alias(obj),
             "url: ATLAS_URL",
             "tags:",
             f"  - {self.tags_prefix}atlas",
             f"  - {self.tags_prefix}{tag}",
             "---",
             "",
-            f"## {obj.name}",
+            f"## {obj.title}",
             "",
             obj.description,
             "",
