@@ -17,6 +17,7 @@ class ATLASObject:
     def __init__(self, name: str) -> None:
         """Initialize the ATLASObject class."""
         self._name: str = sanitize_name(name)  # Name of the object
+        self.title: str = " ".join(name.split())  # The name before it was sanitized
         self._id: str = ""  # ATLAS ID, e.g. AML.T0000
         self._description: str = ""
         self._url: str = ""  # URL to the page on atlas.mitre.org
@@ -128,6 +129,7 @@ class ATLASTechnique(ATLASObject):
         self._platforms: list[str] = []
         self._maturity: str = ""
         self._attack_reference: dict[str, str] = {}  # {"id": ..., "url": ...}
+        self.tactics: list[dict[str, str]] = []  # id, name
         self._tactic_id: str = ""
         self._tactic_name: str = ""
         self._is_subtechnique: bool = False

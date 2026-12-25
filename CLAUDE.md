@@ -65,7 +65,7 @@ Generated Markdown files include:
 
 ## Special Handling
 
-- Forward slashes in names are replaced with full-width slashes (／) for filesystem compatibility
+- `sanitize_name()` makes names safe for files on all platforms and for Obsidian links: forward slashes become full-width slashes (／), accents are removed, and names are cut at 80 characters. The full name is kept in `title`, for the heading and an alias
 - Colons in names are replaced with semicolons (;) for Obsidian compatibility
 - MITRE citation references are converted to footnote format
 - External MITRE links are converted to internal Obsidian links

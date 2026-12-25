@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+import yaml
 
 from obsidian_mitre_attack.models import (
     MITREAsset,
@@ -16,6 +17,7 @@ from obsidian_mitre_attack.models import (
     MITRETactic,
     MITRETechnique,
     sanitize_name,
+    title_alias,
 )
 
 
@@ -365,3 +367,43 @@ class TestMITREDetectionStrategy:
         detection_strategy.add_asset({"id": "A0001", "name": "Workstation"})
         detection_strategy.add_asset({"id": "A0003", "name": "PLC"})
         assert len(detection_strategy.assets) == 2
+
+
+@pytest.mark.unit
+class TestNames:
+    """Test names that have to work as file names on all platforms."""
+
+    @pytest.mark.parametrize(
+        ("name", "expected"),
+        [
+            ("I/O: Image", "I／O; Image"),  # noqa: RUF001
+            ('a<b>c"d|e\\f[g]', "a(b)c'd-e-f(g)"),
+            ("What? *C#*^", "What C"),
+            ("Process Doppelg\u00e4nging", "Process Doppelganging"),
+            ("Process Doppelga\u0308nging", "Process Doppelganging"),
+            ("  .hidden \t name\n", "hidden name"),
+            ("CON", "_CON"),
+            ("com1.x", "_com1.x"),
+            ("Console", "Console"),
+            ("S.O.V.A.", "S.O.V.A."),
+            ("x" * 90, "x" * 80),
+            ("word " * 16 + "(more words here)", ("word " * 16).strip()),
+            (
+                "word " * 10 + "(an open parenthesis that is cut)",
+                ("word " * 10).strip(),
+            ),
+        ],
+    )
+    def test_sanitize_name(self, name: str, expected: str):
+        """Test characters, accents, reserved names and length."""
+        result = sanitize_name(name)
+        assert result == expected
+        assert sanitize_name(result) == result
+
+    def test_title_keeps_full_name(self):
+        """Test that the full name is an alias if the note has another name."""
+        name = 'A "quoted": ' + "word " * 20
+        obj = MITREObject(name=name)
+        assert len(obj.name) <= 80
+        assert yaml.safe_load("\n".join(title_alias(obj))) == [name.strip()]
+        assert title_alias(MITREObject(name="Plain")) == []

@@ -44,6 +44,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Names of notes work on all platforms: at most 80 characters before the ID, no
+  accents, and no characters that Windows, Android or Obsidian links don't allow.
+  This renames 92 notes in ATT&CK 20.2 and ATLAS 2026.12. The full name is the
+  heading and an alias. When upgrading, replace the old folder instead of copying
+  the new one over it.
 - Progress output uses `logging` and is written to stderr. `--verbose` sets the
   log level.
 - `repository_url`, `output_dir` and `verbose` have defaults when missing from
@@ -59,6 +64,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Techniques list all their tactics, and ATLAS tactics list all their techniques
+- Group notes list the campaigns attributed to the group
+- Text with `|` no longer breaks tables
+- `<atlas-technique>` tags are removed from ATLAS notes
 - Citations in ATLAS notes are footnotes instead of links to missing notes.
 - Links in ATLAS notes use the name of the note when it differs from the text.
 - Links in ATLAS notes to case studies, entities and software go to their notes.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import unicodedata
 from collections import Counter
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from obsidian_mitre_attack.markdown_generator import (
     convert_to_local_links,
     fix_description,
     remove_references,
+    table_text,
 )
 from obsidian_mitre_attack.models import (
     MITREAsset,
@@ -26,6 +28,25 @@ from obsidian_mitre_attack.models import (
     MITRETechnique,
 )
 from obsidian_mitre_attack.stix_parser import DOMAINS, StixParser
+
+STIX_TYPES_WITH_NOTES = {
+    "attack-pattern",
+    "campaign",
+    "course-of-action",
+    "intrusion-set",
+    "malware",
+    "tool",
+    "x-mitre-asset",
+    "x-mitre-data-component",
+    "x-mitre-tactic",
+}
+SHOWN_RELATIONSHIPS = {
+    "attributed-to",
+    "mitigates",
+    "subtechnique-of",
+    "targets",
+    "uses",
+}
 
 
 def _empty_parser() -> StixParser:
@@ -487,14 +508,21 @@ class TestLinksToNotes:
         )
 
 
+@pytest.mark.unit
+def test_table_text():
+    """Test that text can't end a table cell or row."""
+    assert table_text("a | b \\| c\nd\r\ne\u2028") == "a \\| b \\| c<br />d<br />e"
+
+
 @pytest.mark.integration
 @pytest.mark.slow
-def test_all_links_lead_to_one_note(
+def test_complete_collection(
     markdown_generator: MarkdownGenerator,
     atlas_markdown_generator: AtlasMarkdownGenerator,
+    parsed_stix_data: StixParser,
     temp_output_dir: Path,
 ):
-    """Test that every link in the collection has a target."""
+    """Test links, names, tables and completeness of all notes together."""
     for domain in DOMAINS:
         markdown_generator.create_tactic_notes(domain=domain)
         markdown_generator.create_technique_notes(domain=domain)
@@ -538,6 +566,72 @@ def test_all_links_lead_to_one_note(
                 ambiguous.add((note.name, target))
     assert not missing
     assert not ambiguous
+
+    _check_paths(temp_output_dir)
+    _check_tables(temp_output_dir)
+    _check_against_source(parsed_stix_data, temp_output_dir)
+
+
+def _check_paths(folder: Path) -> None:
+    """Check that notes can be synced to all platforms."""
+    paths = [str(path.relative_to(folder)) for path in folder.rglob("*")]
+    assert len({path.casefold() for path in paths}) == len(paths)
+    for path in paths:
+        # Windows allows 259 characters including the path to the vault
+        assert len(path) <= 170, path
+        assert path == unicodedata.normalize("NFD", path), path
+        for part in Path(path).parts:
+            assert not re.search(r'[<>:"\\|?*#^\[\]\x00-\x1f]', part), path
+            assert part == part.strip(" ."), path
+
+
+def _check_tables(folder: Path) -> None:
+    """Check that all rows of a table have the same number of cells."""
+    for note in folder.rglob("*.md"):
+        for table in re.findall(
+            r"(?:^\|.*\n)+", note.read_text(encoding="utf-8"), re.M
+        ):
+            cells = {len(re.findall(r"(?<!\\)\|", row)) for row in table.splitlines()}
+            assert len(cells) == 1, note.name
+
+
+def _source_data(parser: StixParser) -> tuple[dict[str, str], set[tuple[str, str]]]:
+    """Return ATT&CK IDs by STIX ID, and pairs of related STIX IDs."""
+    objects: dict[str, str] = {}
+    relationships = set()
+    for store in parser.stores.values():
+        for obj in filter(parser.is_valid_stix_object, store.query()):
+            if obj["type"] in STIX_TYPES_WITH_NOTES:
+                # Data components in old versions have no ID
+                if "external_references" in obj:
+                    objects[obj["id"]] = obj["external_references"][0]["external_id"]
+            elif obj.get("relationship_type") in SHOWN_RELATIONSHIPS:
+                relationships.add((obj["source_ref"], obj["target_ref"]))
+    return objects, {pair for pair in relationships if objects.keys() >= set(pair)}
+
+
+def _check_against_source(parser: StixParser, folder: Path) -> None:
+    """Check that the notes show all relationships in the ATT&CK data."""
+    objects, relationships = _source_data(parser)
+    notes: dict[str, str] = {}
+    for note in folder.rglob("*.md"):
+        content = note.read_text(encoding="utf-8")
+        attack_id = re.search(r"^aliases:\n  - (\S+)$", content, re.M)
+        if attack_id:
+            notes[attack_id[1]] = notes.get(attack_id[1], "") + content
+
+    assert set(objects.values()) <= notes.keys()
+    missing = set()
+    for source, target in relationships:
+        for here, there in ((source, target), (target, source)):
+            if objects[there] not in notes[objects[here]]:
+                missing.add((objects[here], objects[there]))
+    assert not missing
+
+    for technique in parser.techniques:
+        information = notes[technique.id].split("> [!info]")[1].split("\n\n")[0]
+        for tactic in technique.tactics:
+            assert tactic["id"] in information, technique.id
 
 
 @pytest.mark.unit

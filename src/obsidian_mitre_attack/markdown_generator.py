@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO
 
-from .models import sanitize_name
+from .models import sanitize_name, title_alias
 from .user_data import add_user_fields
 
 if TYPE_CHECKING:
@@ -30,10 +30,17 @@ MITRE_LINK_PATTERN = re.compile(
 REFERENCE_PATTERN = re.compile(r"\[\^[^\]]+?\]")
 FOOTNOTE_DEFINITION_PATTERN = re.compile(r"^\[\^([^\]\n]+)\]:", re.M)
 
+PIPE_PATTERN = re.compile(r"(?<!\\)\|")
+
 # Maximum description length for table readability
 MAX_TABLE_DESCRIPTION_LENGTH = 200
 
 # Utility functions
+
+
+def table_text(text: str) -> str:
+    """Return text that stays in one cell of a table."""
+    return PIPE_PATTERN.sub(r"\\|", "<br />".join(text.splitlines()))
 
 
 def fix_description(description_str: str) -> str:
@@ -204,6 +211,7 @@ class MarkdownGenerator:
                     lines = [
                         "---\naliases:",
                         f"  - {tactic.id}",
+                        *title_alias(tactic),
                         f"  - {tactic.name}",
                         f"  - {tactic.name} ({tactic.id})",
                         f"  - {tactic.id} ({tactic.name})",
@@ -253,7 +261,7 @@ class MarkdownGenerator:
                                 description_str=technique["description"]
                             )
                             description = description.split("\n", 1)[0]
-                            description = remove_references(text=description)
+                            description = table_text(remove_references(description))
                             lines.append(
                                 f"| [[{technique['name']} - {technique['id']} \\| {technique['id']}]] | {technique['name']} | {description} |"
                             )
@@ -268,6 +276,7 @@ class MarkdownGenerator:
         lines = [
             "---\naliases:",
             f"  - {technique.id}",
+            *title_alias(technique),
             f"  - {technique.name}",
             f"  - {technique.name} ({technique.id})",
             f"  - {technique.id} ({technique.name})",
@@ -296,10 +305,10 @@ class MarkdownGenerator:
         lines = []
 
         if technique.is_subtechnique:
-            lines.append(f"## {technique.parent_name}: {technique.name}")
+            lines.append(f"## {technique.parent_name}: {technique.title}")
             lines.append("")
         else:
-            lines.append(f"## {technique.name}")
+            lines.append(f"## {technique.title}")
             lines.append("")
 
         if technique.is_subtechnique:
@@ -365,7 +374,11 @@ class MarkdownGenerator:
             )
 
         lines.append(
-            f"> Tactic: [[{technique.tactic_name} - {technique.tactic_id} \\| {technique.tactic_name}]]"
+            "> Tactic: "
+            + ", ".join(
+                f"[[{tactic['name']} - {tactic['id']} \\| {tactic['name']}]]"
+                for tactic in technique.tactics
+            )
         )
 
         if technique.platforms and "None" not in technique.platforms:
@@ -409,7 +422,7 @@ class MarkdownGenerator:
                 description: str = fix_description(
                     description_str=example["description"]
                 )
-                description = description.replace("\n", "<br />")
+                description = table_text(description)
                 name = sanitize_name(example["name"])
                 note = self.notes.get(example["id"], name)
                 lines.append(
@@ -467,7 +480,7 @@ class MarkdownGenerator:
                     description = fix_description(
                         description_str=mitigation["description"]
                     )
-                    description = description.replace("\n", "<br />")
+                    description = table_text(description)
                     lines.append(
                         f"| [[{mitigation['name']} - {mitigation['id']} \\| {mitigation['id']}]] | [[{mitigation['name']} - {mitigation['id']} \\| {mitigation['name']}]] | {description} |"
                     )
@@ -503,6 +516,7 @@ class MarkdownGenerator:
             ):
                 ds_id = detection_strategy["id"]
                 ds_name = detection_strategy["name"]
+                ds_title = table_text(detection_strategy["title"])
                 analytics = detection_strategy.get("analytics", [])
 
                 if analytics:
@@ -511,7 +525,7 @@ class MarkdownGenerator:
                     analytic_desc = fix_description(
                         description_str=first_analytic["description"]
                     )
-                    analytic_desc = analytic_desc.replace("\n", " ")
+                    analytic_desc = table_text(analytic_desc.replace("\n", " "))
 
                     if embed_analytics:
                         # Link to section within detection strategy file
@@ -521,7 +535,7 @@ class MarkdownGenerator:
                         analytic_link = f"[[{first_analytic['name']} - {first_analytic['id']} \\| {first_analytic['id']}]]"
 
                     lines.append(
-                        f"| [[{ds_name} - {ds_id} \\| {ds_id}]] | [[{ds_name} - {ds_id} \\| {ds_name}]] | {analytic_link} | {analytic_desc} |"
+                        f"| [[{ds_name} - {ds_id} \\| {ds_id}]] | [[{ds_name} - {ds_id} \\| {ds_title}]] | {analytic_link} | {analytic_desc} |"
                     )
 
                     # Subsequent analytics for the same detection strategy (empty ID and name cells)
@@ -529,7 +543,7 @@ class MarkdownGenerator:
                         analytic_desc = fix_description(
                             description_str=analytic["description"]
                         )
-                        analytic_desc = analytic_desc.replace("\n", " ")
+                        analytic_desc = table_text(analytic_desc.replace("\n", " "))
 
                         if embed_analytics:
                             # Link to section within detection strategy file
@@ -542,7 +556,7 @@ class MarkdownGenerator:
                 else:
                     # No analytics, just show detection strategy
                     lines.append(
-                        f"| [[{ds_name} - {ds_id} \\| {ds_id}]] | [[{ds_name} - {ds_id} \\| {ds_name}]] |  |  |"
+                        f"| [[{ds_name} - {ds_id} \\| {ds_id}]] | [[{ds_name} - {ds_id} \\| {ds_title}]] |  |  |"
                     )
             return content + "\n".join(lines)
         return content
@@ -555,13 +569,17 @@ class MarkdownGenerator:
 
         for technique in self.techniques:
             if technique.domain == domain:
-                tactic_folder = Path(techniques_dir, technique.tactic_name)
+                tactic_folder = Path(techniques_dir, technique.tactic_name.rstrip("."))
                 tactic_folder.mkdir(parents=True, exist_ok=True)
 
                 if technique.is_subtechnique:
-                    technique_name_folder = Path(tactic_folder, technique.parent_name)
+                    technique_name_folder = Path(
+                        tactic_folder, technique.parent_name.rstrip(".")
+                    )
                 else:
-                    technique_name_folder = Path(tactic_folder, technique.name)
+                    technique_name_folder = Path(
+                        tactic_folder, technique.name.rstrip(".")
+                    )
                 technique_name_folder.mkdir(parents=True, exist_ok=True)
                 technique_file = Path(
                     technique_name_folder, f"{technique.name} - {technique.id}.md"
@@ -629,6 +647,7 @@ class MarkdownGenerator:
                     lines = [
                         "---\naliases:",
                         f"  - {mitigation.id}",
+                        *title_alias(mitigation),
                         f"  - {mitigation.name}",
                         f"  - {mitigation.name} ({mitigation.id})",
                         f"  - {mitigation.id} ({mitigation.name})",
@@ -687,7 +706,7 @@ class MarkdownGenerator:
                             description: str = fix_description(
                                 description_str=technique["description"]
                             )
-                            description = description.replace("\n", "<br />")
+                            description = table_text(description)
                             lines.append(
                                 f"| {mitre_domain} | [[{technique['name']} - {technique['id']} \\| {technique['id']}]] | {technique['name']} | {description} |"
                             )
@@ -736,7 +755,7 @@ class MarkdownGenerator:
                     f"  - {self.tags_prefix}mitre_attack",
                     "---",
                     "",
-                    f"## {group.name}",
+                    f"## {group.title}",
                     "",
                 ]
             )
@@ -777,9 +796,9 @@ class MarkdownGenerator:
                 )
                 for reference in group.aliases_references:
                     if "url" not in reference:
-                        description: str = fix_description(
-                            description_str=reference["description"]
-                        ).replace("\n", "<br />")
+                        description: str = table_text(
+                            fix_description(description_str=reference["description"])
+                        )
                         lines.append(f"| {reference['name']} | {description} |")
                 lines.append("")
 
@@ -810,9 +829,32 @@ class MarkdownGenerator:
                     description = fix_description(
                         description_str=technique["description"]
                     )
-                    description = description.replace("\n", "<br />")
+                    description = table_text(description)
                     lines.append(
                         f"| {domain} | [[{technique['technique_name']} - {technique['technique_id']} \\| {technique['technique_id']}]] | {technique['technique_name']} | {description} |"
+                    )
+
+            # Campaigns attributed to group
+            if group.campaigns:
+                lines.extend(
+                    [
+                        "",
+                        "",
+                        "",
+                        "### Campaigns",
+                        "",
+                        "| ID | Name | Description |",
+                        "| --- | --- | --- |",
+                    ]
+                )
+                for campaign in sorted(group.campaigns, key=lambda x: x["id"]):
+                    description = fix_description(
+                        description_str=campaign["description"]
+                    )
+                    description = table_text(description)
+                    note = self.notes.get(campaign["id"], campaign["name"])
+                    lines.append(
+                        f"| [[{note} \\| {campaign['id']}]] | [[{note} \\| {campaign['name']}]] | {description} |"
                     )
 
             # Software used by group
@@ -832,7 +874,7 @@ class MarkdownGenerator:
                     description = fix_description(
                         description_str=software["description"]
                     )
-                    description = description.replace("\n", "<br />")
+                    description = table_text(description)
                     note = self.notes.get(software["id"], software["name"])
                     lines.append(
                         f"| [[{note} \\| {software['id']}]] | [[{note} \\| {software['name']}]] | {description} | {software['software_techniques']} |"
@@ -876,6 +918,7 @@ class MarkdownGenerator:
         """Function to create markdown headers for software."""
         lines = [
             f"---\naliases:\n  - {software.id}",
+            *title_alias(software),
             f"  - {software.name} ({software.id})",
             f"  - {software.id} ({software.name})",
             "url: MITRE_URL",
@@ -888,7 +931,7 @@ class MarkdownGenerator:
         for platform in software.platforms:
             lines.append(f"  - {self.tags_prefix}{platform.replace(' ', '_')}")
 
-        lines.extend(["", "---", "", f"## {software.name}", ""])
+        lines.extend(["", "---", "", f"## {software.title}", ""])
 
         software_description: str = fix_description(
             description_str=software.description
@@ -949,7 +992,7 @@ class MarkdownGenerator:
                 description: str = fix_description(
                     description_str=technique["description"]
                 )
-                description = description.replace("\n", "<br />")
+                description = table_text(description)
                 ext_refs = technique["technique"].get("external_references", "")
                 external_id: str = ""
                 for ref in ext_refs:
@@ -972,7 +1015,7 @@ class MarkdownGenerator:
             )
             for group in sorted(software.groups_using, key=lambda x: x["group_id"]):
                 description = fix_description(description_str=group["description"])
-                description = description.replace("\n", "<br />")
+                description = table_text(description)
                 note = self.notes.get(group["group_id"], group["group_name"])
                 lines.append(
                     f"| [[{note} \\| {group['group_id']}]] | {group['group_name']} | {description} |"
@@ -1004,7 +1047,7 @@ class MarkdownGenerator:
                     description = fix_description(
                         description_str=campaign["description"]
                     )
-                    description = description.replace("\n", "<br />")
+                    description = table_text(description)
                     note = self.notes.get(
                         campaign["campaign_id"], campaign["campaign_name"]
                     )
@@ -1037,13 +1080,14 @@ class MarkdownGenerator:
         lines = [
             "---\naliases:",
             f"  - {campaign.id}",
+            *title_alias(campaign),
             "url: MITRE_URL",
             "tags:",
             f"  - {self.tags_prefix}campaign",
             f"  - {self.tags_prefix}mitre_attack",
             "---",
             "",
-            f"## {campaign.name}",
+            f"## {campaign.title}",
             "",
         ]
 
@@ -1096,7 +1140,7 @@ class MarkdownGenerator:
                         description: str = fix_description(
                             description_str=group["description"]
                         )
-                        description = description.replace("\n", "<br />")
+                        description = table_text(description)
                         note = self.notes.get(group["group"].id, group["group"].name)
                         lines.append(
                             f"| [[{note} \\| {group['group'].id}]] | {group['group'].name} | {description} |"
@@ -1130,7 +1174,7 @@ class MarkdownGenerator:
                         description = fix_description(
                             description_str=technique["description"]
                         )
-                        description = description.replace("\n", "<br />")
+                        description = table_text(description)
                         lines.append(
                             f"| {domain} | [[{sanitize_name(technique['technique_name'])} - {technique['technique_id']} \\| {technique['technique_id']}]] | {technique['technique_name']} | {description} |"
                         )
@@ -1154,7 +1198,7 @@ class MarkdownGenerator:
                         description = fix_description(
                             description_str=software["description"]
                         )
-                        description = description.replace("\n", "<br />")
+                        description = table_text(description)
                         external_id: str = ""
                         for ref in software["software"].get("external_references", []):
                             if ref["source_name"] == "mitre-attack":
@@ -1195,6 +1239,7 @@ class MarkdownGenerator:
         """Function to create markdown headers for tools."""
         lines = [
             f"---\naliases:\n  - {asset.id}",
+            *title_alias(asset),
             f"  - {asset.name} ({asset.id})",
             f"  - {asset.id} ({asset.name})",
             "url: MITRE_URL",
@@ -1208,7 +1253,7 @@ class MarkdownGenerator:
         for sector in asset.sectors:
             lines.append(f"  - {self.tags_prefix}{sector.replace(' ', '_')}")
 
-        lines.extend(["---", "", f"## {asset.name}", ""])
+        lines.extend(["---", "", f"## {asset.title}", ""])
 
         asset_description: str = fix_description(description_str=asset.description)
         lines.extend([asset_description, ""])
@@ -1267,7 +1312,7 @@ class MarkdownGenerator:
                         description: str = fix_description(
                             description_str=related_asset["description"]
                         )
-                        description = description.replace("\n", "<br />")
+                        description = table_text(description)
                         sectors = ", ".join(related_asset["sectors"])
                         lines.append(
                             f"| {related_asset['name']} | {sectors} | {description} |"
@@ -1373,6 +1418,7 @@ class MarkdownGenerator:
             with open(file=data_source_file, mode="w", encoding="utf-8") as fd:
                 lines = [
                     f"---\naliases:\n  - {data_source.id}",
+                    *title_alias(data_source),
                     f"  - {data_source.name} ({data_source.id})",
                     f"  - {data_source.id} ({data_source.name})",
                     "url: MITRE_URL",
@@ -1381,7 +1427,7 @@ class MarkdownGenerator:
                     f"  - {self.tags_prefix}mitre_attack",
                     "---",
                     "",
-                    f"## {data_source.name}",
+                    f"## {data_source.title}",
                     "",
                 ]
 
@@ -1434,7 +1480,7 @@ class MarkdownGenerator:
                                 "data_component_description"
                             ]
                         )
-                        description = description.replace("\n", "<br />")
+                        description = table_text(description)
                         lines.extend([description, ""])
 
                     lines.extend(
@@ -1448,7 +1494,7 @@ class MarkdownGenerator:
                         detects: str = fix_description(
                             description_str=technique["description"]
                         )
-                        detects = detects.replace("\n", "<br />")
+                        detects = table_text(detects)
                         lines.append(
                             f"| {technique['domain']} | [[{technique['technique_name']} - {technique['technique_id']} \\| {technique['technique_id']}]] | [[{technique['technique_name']} - {technique['technique_id']} \\| {technique['technique_name']}]] | {detects} |"
                         )
@@ -1495,6 +1541,7 @@ class MarkdownGenerator:
                 # Build aliases - only include data source name if it exists
                 aliases = [
                     f"---\naliases:\n  - {data_component.id}",
+                    *title_alias(data_component),
                     f"  - {data_component.name} ({data_component.id})",
                     f"  - {data_component.id} ({data_component.name})",
                 ]
@@ -1571,7 +1618,7 @@ class MarkdownGenerator:
                         detects: str = fix_description(
                             description_str=technique["description"]
                         )
-                        detects = detects.replace("\n", "<br />")
+                        detects = table_text(detects)
                         lines.append(
                             f"| {technique['domain']} | [[{technique['technique_name']} - {technique['technique_id']} \\| {technique['technique_id']}]] | [[{technique['technique_name']} - {technique['technique_id']} \\| {technique['technique_name']}]] | {detects} |"
                         )
@@ -1639,7 +1686,9 @@ class MarkdownGenerator:
                 data_component_name = log_source.get("data_component_name", "")
                 name = log_source.get("name", "")
                 channel = log_source.get("channel", "")
-                lines.append(f"| {name} | {data_component_name} | {channel} |")
+                lines.append(
+                    f"| {table_text(name)} | {data_component_name} | {table_text(channel)} |"
+                )
 
         # Mutable elements
         if analytic.mutable_elements:
@@ -1656,7 +1705,7 @@ class MarkdownGenerator:
             for element in analytic.mutable_elements:
                 field = element.get("field", "")
                 description = element.get("description", "")
-                lines.append(f"| {field} | {description} |")
+                lines.append(f"| {table_text(field)} | {table_text(description)} |")
 
         content = "\n".join(lines)
         content = convert_to_local_links(text=content, notes=self.notes)
@@ -1688,6 +1737,7 @@ class MarkdownGenerator:
             with open(file=ds_file, mode="w", encoding="utf-8") as fd:
                 lines = [
                     f"---\naliases:\n  - {detection_strategy.id}",
+                    *title_alias(detection_strategy),
                     f"  - {detection_strategy.name}",
                     f"  - {detection_strategy.name} ({detection_strategy.id})",
                     f"  - {detection_strategy.id} ({detection_strategy.name})",
@@ -1698,7 +1748,7 @@ class MarkdownGenerator:
                     f"  - {self.tags_prefix}{detection_strategy.domain}",
                     "---",
                     "",
-                    f"## {detection_strategy.name}",
+                    f"## {detection_strategy.title}",
                     "",
                 ]
 
@@ -1926,7 +1976,7 @@ class MarkdownGenerator:
                     )
 
                 lines.append(
-                    f"| {id_link} | {platforms_str} | {domain_str} | {ds_link} | {description} |"
+                    f"| {id_link} | {platforms_str} | {domain_str} | {ds_link} | {table_text(description)} |"
                 )
 
             content = "\n".join(lines)
@@ -1945,6 +1995,7 @@ class MarkdownGenerator:
             with open(file=analytic_file, mode="w", encoding="utf-8") as fd:
                 lines = [
                     f"---\naliases:\n  - {analytic.id}",
+                    *title_alias(analytic),
                     f"  - {analytic.name}",
                     f"  - {analytic.name} ({analytic.id})",
                     f"  - {analytic.id} ({analytic.name})",
@@ -2007,7 +2058,9 @@ class MarkdownGenerator:
                         data_component_name = log_source.get("data_component_name", "")
                         name = log_source.get("name", "")
                         channel = log_source.get("channel", "")
-                        lines.append(f"| {name} | {data_component_name} | {channel} |")
+                        lines.append(
+                            f"| {table_text(name)} | {data_component_name} | {table_text(channel)} |"
+                        )
 
                 # Mutable elements
                 if analytic.mutable_elements:
@@ -2024,7 +2077,9 @@ class MarkdownGenerator:
                     for element in analytic.mutable_elements:
                         field = element.get("field", "")
                         description = element.get("description", "")
-                        lines.append(f"| {field} | {description} |")
+                        lines.append(
+                            f"| {table_text(field)} | {table_text(description)} |"
+                        )
 
                 content = "\n".join(lines)
                 content = convert_to_local_links(text=content, notes=self.notes)

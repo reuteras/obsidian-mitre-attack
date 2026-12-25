@@ -219,6 +219,10 @@ def atlas_entity_data() -> dict[str, Any]:
     """
     reference = {"id": "report", "title": "Report", "url": "https://example.com/r"}
     return {
+        "tactics": {
+            "AML.TA0001": {"name": "First"},
+            "AML.TA0002": {"name": "Second"},
+        },
         "techniques": {"AML.T0001": {"name": "Scan/Probe", "description": "Scan."}},
         "case-studies": {
             "AML.CS0001": {"name": "Incident", "description": "It happened."}
@@ -263,9 +267,15 @@ def atlas_entity_data() -> dict[str, Any]:
                         "target": "AML.S0001",
                         "description": "Used [it](/software/AML.S0001) a|b.[[report]]",
                     },
-                    {"target": "AML.T0001", "description": "Scanned."},
+                    {
+                        "target": "AML.T0001",
+                        "description": 'A <atlas-technique id="AML.T0001">scan</atlas-technique>.',
+                    },
                     {"target": "AML.T9999", "description": "Unknown target."},
                 ]
+            },
+            "AML.T0001": {
+                "achieves": [{"target": "AML.TA0001"}, {"target": "AML.TA0002"}]
             },
             "AML.S0001": {
                 "implements": [{"target": "AML.T0001", "description": "Scans."}]

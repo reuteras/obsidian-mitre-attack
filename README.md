@@ -47,6 +47,10 @@ text and as the `release` and `variant` properties. If the
 [latest release](https://github.com/reuteras/obsidian-mitre-attack/releases/latest)
 has a newer tag, download the ZIP file for the same variant.
 
+Replace the old `MITRE` folder instead of copying the new one over it. Notes can
+get new names between releases, and the old ones would stay as duplicates. Move
+your own changes and files out of the folder first.
+
 Releases up to and including `v20.2_2026-12-24_01` don't show the tag. For
 those, compare the ATT&CK version and generation date in the file with the
 releases page. Collections you generate yourself show only the variant.

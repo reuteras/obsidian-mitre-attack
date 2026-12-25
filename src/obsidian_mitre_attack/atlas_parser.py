@@ -29,6 +29,9 @@ logger = logging.getLogger(__name__)
 # of an entry in the "references" list of the same object.
 ATLAS_CITATION_PATTERN = re.compile(r"\[\[([\w.-]+)\]\]")
 
+# Marks the part of a procedure that shows a technique, e.g. in a quoted prompt
+ATLAS_TAG_PATTERN = re.compile(r"</?atlas-technique\b[^>]*>")
+
 # The ATLAS matrix's own id in the "relationships" section, used to look up
 # tactic ordering via "sequences" relationships.
 ATLAS_MATRIX_ID = "ATLAS-matrix"
@@ -149,6 +152,7 @@ class AtlasParser:
         Labels include the object ID, since a note can quote descriptions from
         several objects that use the same key for different references.
         """
+        text = ATLAS_TAG_PATTERN.sub("", text)
         references_by_id = {
             str(reference.get("id", "")): reference for reference in references
         }
@@ -227,6 +231,9 @@ class AtlasParser:
                 tactic_id = achieves["target"]
                 technique_obj.tactic_id = tactic_id
                 technique_obj.tactic_name = tactic_names.get(tactic_id, "")
+                technique_obj.tactics.append(
+                    {"id": tactic_id, "name": technique_obj.tactic_name}
+                )
 
             for specializes in technique_relationships.get("specializes", []):
                 technique_obj.is_subtechnique = True
@@ -456,10 +463,10 @@ class AtlasParser:
             tactic.id: tactic for tactic in self.tactics
         }
         for technique in self.techniques:
-            tactic_obj = tactics_by_id.get(technique.tactic_id)
-            if tactic_obj is not None:
-                tactic_obj.techniques_used = {
-                    "id": technique.id,
-                    "name": technique.name,
-                    "description": technique.description,
-                }
+            for tactic in technique.tactics:
+                if tactic["id"] in tactics_by_id:
+                    tactics_by_id[tactic["id"]].techniques_used = {
+                        "id": technique.id,
+                        "name": technique.name,
+                        "description": technique.description,
+                    }

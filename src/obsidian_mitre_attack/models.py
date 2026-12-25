@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -9,9 +12,57 @@ if TYPE_CHECKING:
     from datetime import datetime
 
 
+# Notes are in folders of up to 70 characters, and Windows limits the full path to
+# 259 characters. This leaves about 95 characters for the location of the vault.
+MAX_NAME_LENGTH = 80
+
+# Characters that Windows and Android don't allow in file names, or that Obsidian
+# doesn't allow in links
+UNSAFE_CHARACTERS = str.maketrans(
+    {
+        "/": "／",  # noqa: RUF001
+        ":": ";",
+        "\\": "-",
+        "|": "-",
+        '"': "'",
+        "<": "(",
+        ">": ")",
+        "[": "(",
+        "]": ")",
+        "?": None,
+        "*": None,
+        "#": None,
+        "^": None,
+    }
+)
+RESERVED_NAME_PATTERN = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)(\.|$)", re.I)
+
+
 def sanitize_name(name: str) -> str:
-    """Return a name that is safe in file names and Obsidian links."""
-    return name.replace("/", "／").replace(":", ";")  # noqa: RUF001
+    """Return a name that is safe in Obsidian links and in files on all platforms."""
+    # Sync tools and file systems store accented letters in different ways
+    name = "".join(
+        char
+        for char in unicodedata.normalize("NFD", name.translate(UNSAFE_CHARACTERS))
+        if not unicodedata.combining(char)
+    )
+    name = " ".join(name.split()).lstrip(". ")
+    if len(name) > MAX_NAME_LENGTH:
+        name = name[: MAX_NAME_LENGTH + 1].rsplit(" ", 1)[0][:MAX_NAME_LENGTH]
+        start, parenthesis, end = name.rpartition("(")
+        if parenthesis and ")" not in end:
+            name = start
+        name = name.rstrip(" -–—→;,.&+／")  # noqa: RUF001
+    if RESERVED_NAME_PATTERN.match(name):
+        name = f"_{name}"
+    return name
+
+
+def title_alias(obj: Any) -> list[str]:
+    """Return a YAML list item with the full name if the note has another name."""
+    if obj.title == obj.name:
+        return []
+    return [f"  - {json.dumps(obj.title, ensure_ascii=False)}"]
 
 
 @dataclass
@@ -33,9 +84,11 @@ class MITREObject:
     modified: datetime | str = ""
     external_references: list[dict[str, str]] = field(default_factory=list)
     references: dict[str, str] = field(default_factory=dict)
+    title: str = field(init=False, default="")  # The name before it was sanitized
 
     def __post_init__(self) -> None:
         """Sanitize the name."""
+        self.title = " ".join(self.name.split())
         self.name = sanitize_name(self.name)
 
     def add_reference(self, name: str, url: str) -> None:
@@ -71,7 +124,8 @@ class MITRETechnique(MITREObject):
     main_id: str = ""  # Same as id for techniques, parent id for subtechniques
     parent_name: str = ""
     tactic_id: str = ""
-    tactic_name: str = ""
+    tactic_name: str = ""  # First tactic, which decides the folder of the note
+    tactics: list[dict[str, str]] = field(default_factory=list)  # id, name
     detection: str = ""
     supports_remote: bool = False
     platforms: list[str] = field(default_factory=list)
@@ -131,6 +185,7 @@ class MITREGroup(MITREObject):
     contributors: list[str] = field(default_factory=list)
     software_used: list[dict[str, Any]] = field(default_factory=list)
     techniques_used: list[dict[str, Any]] = field(default_factory=list)
+    campaigns: list[dict[str, str]] = field(default_factory=list)
 
     def add_alias_reference(self, reference: dict[str, str]) -> None:
         """Add the description of an associated group name."""
